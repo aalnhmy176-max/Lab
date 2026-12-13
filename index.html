@@ -18,6 +18,24 @@
     try { window.__lsWasEmpty = !localStorage.getItem('dental_lab_pro_v4'); } catch (e) { window.__lsWasEmpty = false; }
   </script>
 
+  <script>
+    /* ===== إعدادات المزامنة الفورية (Firebase) =====
+       الصق هنا قيم firebaseConfig من لوحة Firebase، واكتب بريدك أنت (المالك) في ownerEmail.
+       اترك apiKey فارغاً لتعمل النسخة محلياً بدون مزامنة. */
+    window.LAB_SYNC = {
+      firebase: {
+        apiKey: "AIzaSyCzHa6_205WFXJT7SLZaUrs-stnjNoU2v0",
+        authDomain: "dental-lab-2dc84.firebaseapp.com",
+        projectId: "dental-lab-2dc84",
+        storageBucket: "dental-lab-2dc84.firebasestorage.app",
+        messagingSenderId: "930046034429",
+        appId: "1:930046034429:web:19c46b173341b361525994"
+      },
+      ownerEmail: "aalnhmy176@gmail.com"   // بريد المالك (الوحيد الذي يكتب). أي حساب آخر = مراجع للقراءة فقط
+    };
+    try { window.__RO = !!(window.LAB_SYNC.firebase.apiKey) && localStorage.getItem('lab_sync_role') === 'reader'; } catch (e) { window.__RO = false; }
+  </script>
+
   
   <!-- خط القاهرة العربي العصري -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -428,6 +446,28 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
   }
   @media print{ html body{ padding:0 !important; } html body #app-shell > nav{ display:none; } }
   </style>
+<style>
+  /* وضع المراجعة (قراءة فقط): إخفاء أدوات الإضافة والتعديل والحذف */
+  body.ro-mode #case-form,
+  body.ro-mode #workdate-bar,
+  body.ro-mode #tab-finance > div:first-child,
+  body.ro-mode [onclick*="openFinanceModal"],
+  body.ro-mode [onclick*="openEditFinanceModal"],
+  body.ro-mode [onclick*="openDoubleEntryModal"],
+  body.ro-mode [onclick*="confirmDelete"],
+  body.ro-mode [onclick*="openEditCaseModal"],
+  body.ro-mode [onclick*="openItemModal"],
+  body.ro-mode [onclick*="openEntityModal"],
+  body.ro-mode [onclick*="settleMainVaultToOwner"],
+  body.ro-mode [onclick*="openWorkerJournalEntry"],
+  body.ro-mode [onclick*="czQuickAddItem"],
+  body.ro-mode [onclick*="openCustomizer"],
+  body.ro-mode [onclick*="openMsgTemplateModal"],
+  body.ro-mode [onclick*="openSettingsModal"],
+  body.ro-mode [onclick*="lockAppNow"],
+  body.ro-mode [onclick*="openDsg"],
+  body.ro-mode #btn-add-entity { display: none !important; }
+</style>
 </head>
 <body class="text-slate-800 antialiased select-none sm:select-auto">
 
@@ -485,7 +525,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         <div class="min-w-0">
           <h1 id="header-lab-name" class="font-bold text-sm leading-tight truncate">معمل النخبة لتركيبات الأسنان</h1>
           <div class="flex items-center gap-1.5 text-[10px] text-dental-100 opacity-90 min-w-0">
-            <i class="ph-fill ph-cloud-check text-emerald-300"></i>
+            <i id="header-sync-icon" class="ph-fill ph-cloud-check text-emerald-300"></i>
             <span id="header-backup-status" class="truncate">التصدير التلقائي عند الخروج مفعّل</span>
           </div>
           <div id="header-contact-line" class="text-[10px] text-dental-100/90 truncate max-w-full hidden"></div>
@@ -1604,6 +1644,19 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           <div id="cl-status" class="text-[11px] font-bold text-slate-600"></div>
         </div>
 
+        <div id="sync-box" class="hidden bg-sky-50 border border-sky-200 rounded-2xl p-3 space-y-2">
+          <div class="text-xs font-extrabold text-sky-800 flex items-center gap-1.5"><i class="ph-fill ph-cloud-check"></i> المزامنة الفورية مع المراجع</div>
+          <div id="sync-account" class="text-[11px] text-slate-600 font-bold" dir="ltr" style="text-align:right"></div>
+          <div id="sync-status" class="text-[11px] font-bold text-slate-600">جارٍ الاتصال...</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="syncNow()" class="bg-sky-600 text-white font-bold py-2.5 rounded-xl text-xs active:scale-95">مزامنة الآن</button>
+            <button onclick="syncLogout()" class="bg-white text-sky-800 border border-sky-300 font-bold py-2.5 rounded-xl text-xs active:scale-95">تسجيل الخروج</button>
+            <button onclick="syncPull()" class="bg-white text-slate-700 border border-slate-300 font-bold py-2 rounded-xl text-[11px] active:scale-95">تنزيل نسخة السحابة</button>
+            <button onclick="syncForcePush()" class="bg-white text-slate-700 border border-slate-300 font-bold py-2 rounded-xl text-[11px] active:scale-95">رفع بيانات هذا الجهاز</button>
+          </div>
+          <div class="text-[10px] text-slate-500 leading-5">كل تعديل تجريه يصل المراجع خلال ثوانٍ. المراجع يعرض ويطبع الكشوف ويرسل الرسائل دون أي تعديل. تُدار حسابات المراجعين من لوحة Firebase.</div>
+        </div>
+
         <button onclick="confirmResetAllData()" class="w-full text-rose-600 bg-rose-50 font-bold py-2 rounded-xl text-xs mt-1">
           مسح البيانات والبدء من الصفر
         </button>
@@ -1940,10 +1993,12 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     }
 
     function saveData() {
+      if (window.__RO) return; // وضع المراجعة: لا حفظ ولا رفع
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
         exportDirty = true;
         if (typeof cloudSchedule === 'function') cloudSchedule();
+        if (typeof syncSchedule === 'function') syncSchedule();
         refreshExportStatus();
       } catch (e) {
         showToast('تعذر حفظ البيانات في المتصفح', 'error');
@@ -1956,6 +2011,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     let exportDirty = false; // هل توجد تغييرات لم تُصدَّر بعد؟
 
     function persistNow() {
+      if (window.__RO) return;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
     }
 
@@ -2009,6 +2065,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     // يُنفَّذ عند الإغلاق أو مغادرة الصفحة أو الانتقال للخلفية
     function handleAppExit() {
+      if (window.__RO) return;
       try {
         persistNow(); // الحفظ داخل التطبيق دائماً أولاً
         const c = (typeof cfg === 'function') ? cfg() : {};
@@ -2025,6 +2082,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     // زر «حفظ وخروج»: تصدير مضمون لأنه بضغطة من المستخدم
     function saveAndExit() {
+      if (window.__RO) { if (typeof syncLogout === 'function') syncLogout(); return; }
       try { persistNow(); } catch (e) {}
       const ok = exportDataToPhone('manual');
       showToast(ok ? 'تم الحفظ وتصدير ملف إلى هاتفك. يمكنك إغلاق التطبيق الآن' : 'تعذر تصدير الملف', ok ? 'success' : 'error');
@@ -2032,6 +2090,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     }
 
     function refreshExportStatus() {
+      if (window.__RO) return;
       const c = (typeof cfg === 'function') ? cfg() : {};
       const meta = readExportMeta();
       const fmt = iso => { try { return new Date(iso).toLocaleString('ar-YE', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } };
@@ -2137,12 +2196,14 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     // ==================== نظام قفل التطبيق (PIN Lock) ====================
     function checkLockOnStartup() {
+      if (window.__RO) return;
       if (appData.settings && appData.settings.pinEnabled) {
         lockAppNow();
       }
     }
 
     function lockAppNow() {
+      if (window.__RO) return;
       enteredPin = '';
       updatePinDots();
       document.getElementById('lock-error-msg').textContent = '';
@@ -7960,6 +8021,423 @@ window.addEventListener('DOMContentLoaded', () => {
   st.textContent = '@keyframes uxGrow{from{transform:scaleY(.05);opacity:.3}to{transform:scaleY(1);opacity:1}}@media (prefers-reduced-motion:reduce){[style*="uxGrow"]{animation:none!important}}';
   document.head.appendChild(st);
   renderAll();
+})();
+</script>
+
+<script>
+/* =====================================================================
+   المزامنة الفورية عبر Firebase (مجانية):
+   المالك يكتب ويرفع، والمراجعون يقرؤون لحظياً بلا تعديل.
+   إن لم تُملأ إعدادات Firebase أعلى الملف، يعمل النظام محلياً كما كان تماماً.
+   ===================================================================== */
+(function () {
+  'use strict';
+  const CFG = window.LAB_SYNC || {};
+  const FBC = CFG.firebase || {};
+  if (!FBC.apiKey || !FBC.projectId) return;
+
+  const OWNER = String(CFG.ownerEmail || '').trim().toLowerCase();
+  const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+  const DKEY = 'dental_lab_pro_v4', SKEY = 'lab_sync_state', RKEY = 'lab_sync_role';
+  const CHUNK = 500000;
+  const S = {
+    sdk: false, ready: false, role: null, user: null, remote: null, snapSeen: false,
+    timer: null, pushing: false, again: false, blocked: false, promptedRev: null,
+    lastText: '', lastDocs: null, lastMeta: null, lastErr: '', localOnly: false, unsub: null
+  };
+  const $ = id => document.getElementById(id);
+  const toast = (m, t) => { try { showToast(m, t || 'success'); } catch (e) {} };
+  const stGet = () => { try { return JSON.parse(localStorage.getItem(SKEY) || '{}'); } catch (e) { return {}; } };
+  const stSet = p => {
+    const o = Object.assign(stGet(), p);
+    Object.keys(o).forEach(k => { if (o[k] === undefined) delete o[k]; });
+    try { localStorage.setItem(SKEY, JSON.stringify(o)); } catch (e) {}
+    return o;
+  };
+  const devId = () => { let s = stGet(); if (!s.dev) s = stSet({ dev: 'd' + Math.random().toString(36).slice(2, 10) }); return s.dev; };
+  const hhmm = () => new Date().toLocaleTimeString('ar-YE', { hour: '2-digit', minute: '2-digit' });
+
+  // جهاز فارغ (جهاز جديد أو مسح المتصفح): لا نثق بأي حالة مزامنة سابقة حتى لا نرفع بيانات فارغة فوق السحابة
+  try {
+    if (window.__lsWasEmpty) stSet({ rev: undefined, dirty: undefined });
+    if (localStorage.getItem('lab_sync_init') === null) localStorage.setItem('lab_sync_init', window.__lsWasEmpty ? 'new' : 'legacy');
+  } catch (e) {}
+  if (window.__RO) document.body.classList.add('ro-mode');
+
+  /*PACK-BEGIN*/
+  function toB64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); }
+  function fromB64(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  async function pack(str) {
+    if (typeof CompressionStream === 'function') {
+      const cs = new CompressionStream('gzip'), w = cs.writable.getWriter();
+      w.write(new TextEncoder().encode(str)); w.close();
+      return { enc: 'gz', s: toB64(new Uint8Array(await new Response(cs.readable).arrayBuffer())) };
+    }
+    return { enc: 'raw', s: str };
+  }
+  async function unpack(enc, s) {
+    if (enc !== 'gz') return s;
+    if (typeof DecompressionStream !== 'function') throw new Error('المتصفح قديم ولا يدعم فك الضغط، حدّثه');
+    const ds = new DecompressionStream('gzip'), w = ds.writable.getWriter();
+    w.write(fromB64(s)); w.close();
+    return await new Response(ds.readable).text();
+  }
+  function splitChunks(data) { const a = []; for (let i = 0; i < data.length; i += CHUNK) a.push(data.slice(i, i + CHUNK)); return a.length ? a : ['']; }
+  /*PACK-END*/
+
+  /* ---------- الحالة في الواجهة ---------- */
+  function setStatus(kind, text) {
+    const ic = $('header-sync-icon');
+    if (ic) {
+      ic.classList.remove('ph-cloud-check', 'ph-cloud-arrow-up', 'ph-warning-circle', 'text-emerald-300', 'text-amber-300', 'text-rose-300');
+      ic.classList.add(kind === 'ok' ? 'ph-cloud-check' : kind === 'pending' ? 'ph-cloud-arrow-up' : 'ph-warning-circle',
+        kind === 'ok' ? 'text-emerald-300' : kind === 'pending' ? 'text-amber-300' : 'text-rose-300');
+    }
+    const a = $('sync-status'); if (a) { a.textContent = text; a.style.color = kind === 'err' ? '#e11d48' : ''; }
+    if (S.role === 'reader') { const h = $('header-backup-status'); if (h) h.textContent = 'وضع المراجعة فقط • ' + text; }
+  }
+  const okStatus = fromCache => fromCache ? setStatus('pending', 'بدون اتصال — آخر نسخة محفوظة') : setStatus('ok', 'متزامن ' + hhmm());
+
+  /* ---------- شاشة الدخول ---------- */
+  const INP = 'width:100%;box-sizing:border-box;margin-bottom:8px;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;font:600 14px Cairo,Tahoma,sans-serif;outline:none;text-align:left';
+  const BTN = 'width:100%;padding:12px;border-radius:14px;border:0;font:800 14px Cairo,Tahoma,sans-serif;cursor:pointer;margin-top:4px';
+  function canSkip() {
+    try { return localStorage.getItem(RKEY) !== 'reader' && (localStorage.getItem('lab_sync_init') === 'legacy' || localStorage.getItem('lab_sync_owner') === '1'); } catch (e) { return false; }
+  }
+  function ov() {
+    let o = $('sync-ov'); if (o) return o;
+    o = document.createElement('div'); o.id = 'sync-ov'; o.setAttribute('dir', 'rtl');
+    o.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none;align-items:center;justify-content:center;padding:20px;background:linear-gradient(135deg,#0f172a,#134e4a 55%,#0f172a);font-family:Cairo,Tahoma,sans-serif;color:#fff;overflow:auto';
+    o.innerHTML =
+      '<div style="width:100%;max-width:360px;text-align:center">' +
+      '<img src="icon-192.png" alt="" style="width:72px;height:72px;border-radius:20px;margin:0 auto 10px;display:block">' +
+      '<div id="sync-ov-title" style="font-weight:800;font-size:17px;margin-bottom:4px"></div>' +
+      '<div id="sync-ov-msg" style="font-size:12px;opacity:.9;margin-bottom:14px;line-height:1.8;min-height:18px"></div>' +
+      '<div id="sync-ov-form" style="display:none">' +
+      '<input id="sync-em" type="email" autocomplete="username" dir="ltr" placeholder="البريد الإلكتروني" style="' + INP + '">' +
+      '<input id="sync-pw" type="password" autocomplete="current-password" dir="ltr" placeholder="كلمة السر" style="' + INP + '">' +
+      '<button id="sync-go" style="' + BTN + ';background:#14b8a6;color:#04312e">دخول</button>' +
+      '<button id="sync-skip" style="' + BTN + ';background:transparent;color:#cbd5e1;border:1px solid rgba(255,255,255,.25);font-size:12px;display:none">متابعة بدون مزامنة (على هذا الجهاز فقط)</button>' +
+      '</div>' +
+      '<button id="sync-retry" style="' + BTN + ';background:#14b8a6;color:#04312e;display:none">إعادة المحاولة</button>' +
+      '</div>';
+    document.body.appendChild(o);
+    $('sync-go').onclick = doLogin;
+    $('sync-pw').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+    $('sync-skip').onclick = () => { S.localOnly = true; window.__RO = false; document.body.classList.remove('ro-mode'); setStatus('err', 'بدون مزامنة (محلي)'); hideOv(); };
+    $('sync-retry').onclick = () => { if (!S.sdk) boot(); else if (S.user) startListen(); else showOv('login', 'تسجيل الدخول', 'سجّل دخولك للوصول إلى بيانات المعمل'); };
+    return o;
+  }
+  function showOv(mode, title, msg) {
+    ov().style.display = 'flex';
+    $('sync-ov-title').textContent = title || 'نظام المعمل';
+    ovMsg(msg || '');
+    $('sync-ov-form').style.display = mode === 'login' ? 'block' : 'none';
+    $('sync-retry').style.display = mode === 'error' ? 'inline-block' : 'none';
+    if (mode === 'login') $('sync-skip').style.display = canSkip() ? 'block' : 'none';
+  }
+  function ovMsg(t, bad) { const m = $('sync-ov-msg'); if (m) { m.textContent = t; m.style.color = bad ? '#fda4af' : ''; } }
+  function hideOv() { const o = $('sync-ov'); if (o) o.style.display = 'none'; }
+  function errMsg(e) {
+    const c = (e && e.code) || '';
+    if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'البريد أو كلمة السر غير صحيحة';
+    if (/too-many-requests/.test(c)) return 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة';
+    if (/network/.test(c)) return 'تعذر الاتصال بالإنترنت';
+    if (/user-disabled/.test(c)) return 'هذا الحساب موقوف';
+    return 'تعذر تسجيل الدخول' + (c ? ' (' + c + ')' : '');
+  }
+  async function doLogin() {
+    const em = $('sync-em').value.trim(), pw = $('sync-pw').value;
+    if (!em || !pw) { ovMsg('أدخل البريد وكلمة السر', true); return; }
+    ovMsg('جارٍ الدخول...');
+    try { await S.Au.signInWithEmailAndPassword(S.auth, em, pw); }
+    catch (e) { ovMsg(errMsg(e), true); }
+  }
+
+  /* ---------- تحميل Firebase ---------- */
+  async function loadSdk() {
+    const [a, b, c] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+    S.A = a; S.Au = b; S.F = c;
+    S.app = a.initializeApp(FBC);
+    S.auth = b.getAuth(S.app);
+    try {
+      S.db = c.initializeFirestore(S.app, {
+        localCache: c.persistentLocalCache({ tabManager: c.persistentMultipleTabManager() }),
+        experimentalAutoDetectLongPolling: true
+      });
+    } catch (e) { console.warn('no persistent cache', e); S.db = c.getFirestore(S.app); }
+    S.sdk = true;
+  }
+  async function boot() {
+    const cached = localStorage.getItem(RKEY);
+    if (!cached) showOv('loading', 'نظام المعمل', 'جارٍ الاتصال...');
+    try { await loadSdk(); }
+    catch (e) {
+      console.warn('SDK', e);
+      if (cached) { setStatus('err', 'بدون اتصال — عرض آخر نسخة'); return; }
+      showOv('error', 'تعذر الاتصال', 'تحقق من الإنترنت ثم أعد المحاولة');
+      return;
+    }
+    S.Au.onAuthStateChanged(S.auth, onAuth);
+  }
+  window.addEventListener('online', () => { if (!S.sdk && !S.localOnly) boot(); });
+
+  function onAuth(user) {
+    S.user = user;
+    if (!user) {
+      stopListen(); S.role = null; S.ready = false;
+      showOv('login', 'تسجيل الدخول', S.lastErr || 'سجّل دخولك للوصول إلى بيانات المعمل');
+      S.lastErr = '';
+      return;
+    }
+    S.role = String(user.email || '').toLowerCase() === OWNER ? 'owner' : 'reader';
+    try { localStorage.setItem(RKEY, S.role); if (S.role === 'owner') localStorage.setItem('lab_sync_owner', '1'); } catch (e) {}
+    window.__RO = S.role === 'reader';
+    applyRole(S.role);
+    const acc = $('sync-account'); if (acc) acc.textContent = 'الحساب: ' + (user.email || '');
+    if (S.role === 'reader' && stGet().rev === undefined) showOv('loading', 'نظام المعمل', 'جارٍ تحميل البيانات...');
+    else hideOv();
+    S.ready = true;
+    startListen();
+  }
+
+  /* ---------- الأدوار ---------- */
+  const BLOCK = ['handleSaveCase', 'handleUpdateCase', 'confirmDeleteCase', 'confirmDeleteFinance', 'confirmDeleteItem', 'confirmResetAllData',
+    'handleSaveDoubleEntry', 'handleSaveEntity', 'handleSaveFinance', 'handleSaveItem', 'saveFinanceAndAddAnother', 'saveSettings',
+    'saveCustomizer', 'settleMainVaultToOwner', 'czQuickAddItem', 'importBackup', 'cloudRestore', 'cloudSaveCfg', 'openFinanceModal',
+    'openEditFinanceModal', 'openDoubleEntryModal', 'openEntityModal', 'openItemModal', 'openEditCaseModal', 'openMsgTemplateModal',
+    'openCustomizer', 'openWorkerJournalEntry', 'handleLogoUpload', 'clearLabLogo', 'saveMsgTemplate', 'resetDefaultMsgTemplate'];
+  function blockWrites() {
+    BLOCK.forEach(n => {
+      if (typeof window[n] === 'function' && !window[n].__ro) {
+        const f = function (e) { try { if (e && e.preventDefault) e.preventDefault(); } catch (_) {} toast('وضع المراجعة فقط، لا يمكن التعديل', 'error'); return false; };
+        f.__ro = true; window[n] = f;
+      }
+    });
+  }
+  function applyRole(role) {
+    const ro = role === 'reader';
+    document.body.classList.toggle('ro-mode', ro);
+    const sb = $('sync-box'); if (sb) sb.classList.toggle('hidden', ro);
+    if (ro) {
+      const ex = document.querySelector('[onclick="saveAndExit()"]'); if (ex) ex.title = 'تسجيل الخروج';
+      const h2 = document.querySelector('#tab-cases h2'); if (h2) h2.innerHTML = '<i class="ph-fill ph-tooth text-dental-600 text-xl"></i> الحالات';
+      const run = () => blockWrites();
+      if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', run); else run();
+    }
+  }
+  if (window.__RO) {
+    // الدور المخزّن: أخفِ أدوات التعديل فوراً قبل اكتمال الدخول
+    if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', () => applyRole('reader')); else applyRole('reader');
+  }
+
+  /* ---------- إعادة رسم الشاشة الحالية بدون القفز للأعلى ---------- */
+  function rerender() {
+    try { applyCustomization(); } catch (e) {}
+    try { renderLabLogoInUI(); renderLabContactInUI(); } catch (e) {}
+    const sec = document.querySelector('.tab-section:not(.hidden)');
+    const name = (sec && sec.id ? sec.id : 'tab-home').replace('tab-', '');
+    try {
+      if (name === 'home') renderDashboard();
+      else if (name === 'cases') { populateDoctorSelect(); populateCaseItemsSelect(); renderCasesList(); }
+      else if (name === 'items') renderItemsList();
+      else if (name === 'entities') setEntitySubtab(currentEntitySubtab);
+      else if (name === 'finance') { renderFinanceList(); renderDailyJournal(); }
+      else if (name === 'statements') { const c = $('statement-container'); if (c && c.innerHTML.trim()) renderStatement(); }
+    } catch (e) { console.warn('rerender', e); }
+  }
+
+  /* ---------- الاستماع للسحابة ---------- */
+  function startListen() {
+    stopListen();
+    setStatus('pending', 'جارٍ الاتصال بالسحابة...');
+    const { collection, onSnapshot } = S.F;
+    S.unsub = onSnapshot(collection(S.db, 'lab'), { includeMetadataChanges: true }, onSnap, onErr);
+  }
+  function stopListen() { if (S.unsub) { try { S.unsub(); } catch (e) {} S.unsub = null; } S.remote = null; S.snapSeen = false; S.promptedRev = null; }
+  function onErr(e) {
+    console.error(e);
+    if (e && e.code === 'permission-denied') {
+      S.lastErr = 'هذا الحساب غير مصرّح له بالدخول إلى بيانات المعمل.';
+      try { S.Au.signOut(S.auth); } catch (x) {}
+      return;
+    }
+    setStatus('err', 'تعذرت المزامنة: ' + ((e && e.message) || e));
+  }
+
+  async function onSnap(snap) {
+    try {
+      const docs = {}; snap.forEach(d => { docs[d.id] = d.data(); });
+      const meta = docs.meta, md = snap.metadata;
+      if (!meta) {
+        if (md.fromCache) return;
+        S.remote = null; S.snapSeen = true;
+        return noRemote();
+      }
+      const n = meta.n | 0;
+      for (let i = 0; i < n; i++) { const p = docs['p' + i]; if (!p || p.rev !== meta.rev) return; }
+      S.remote = { rev: meta.rev, n, writer: meta.writer, enc: meta.enc, cases: meta.cases, tx: meta.tx };
+      S.lastDocs = docs; S.lastMeta = meta;
+      const firstSeen = !S.snapSeen; S.snapSeen = true;
+      if (md.hasPendingWrites) { setStatus('pending', 'جارٍ الرفع...'); return; }
+      const mine = stGet();
+
+      if (S.role === 'reader') {
+        if (mine.rev !== meta.rev) { await applyRemote(docs, meta); toast('تم تحديث البيانات'); }
+        okStatus(md.fromCache);
+        return;
+      }
+      // المالك
+      if (meta.writer === devId()) { if (mine.rev !== meta.rev) stSet({ rev: meta.rev }); okStatus(md.fromCache); return; }
+      if (mine.rev === meta.rev) {
+        okStatus(md.fromCache);
+        if (mine.dirty && !S.timer && !S.pushing) schedulePush(400);
+        return;
+      }
+      if (S.promptedRev === meta.rev) return;
+      if (mine.rev !== undefined && !mine.dirty) { await applyRemote(docs, meta); toast('تم تحديث البيانات من جهاز آخر'); okStatus(md.fromCache); return; }
+      S.promptedRev = meta.rev; S.blocked = true;
+      const c = meta.cases != null ? meta.cases : '؟', t = meta.tx != null ? meta.tx : '؟';
+      if (mine.rev === undefined) {
+        setStatus('err', 'بانتظار قرارك: تحميل بيانات السحابة');
+        askConfirmation('بيانات موجودة في السحابة',
+          `توجد في السحابة بيانات (${c} حالة، ${t} حركة مالية). هل تريد تحميلها إلى هذا الجهاز؟ سيتم استبدال بيانات هذا الجهاز. إن ألغيت فلن تتم المزامنة حتى تختار من الإعدادات.`,
+          () => applyRemote(docs, meta).then(() => { toast('تم تحميل بيانات السحابة'); okStatus(false); }).catch(e => toast('تعذر التحميل: ' + e.message, 'error')));
+      } else {
+        setStatus('err', 'تعارض: تعديلات في جهازين');
+        askConfirmation('تعارض بين نسختين',
+          `عُدّلت البيانات من جهاز آخر (${c} حالة)، وفي هذا الجهاز تعديلات لم تُرفع. «تأكيد» = تحميل نسخة السحابة وفقدان تعديلات هذا الجهاز. «إلغاء» = الإبقاء على بيانات هذا الجهاز، ثم اختر من الإعدادات «رفع بيانات هذا الجهاز».`,
+          () => applyRemote(docs, meta).then(() => { toast('تم تحميل بيانات السحابة'); okStatus(false); }).catch(e => toast('تعذر التحميل: ' + e.message, 'error')));
+      }
+    } catch (e) { console.error(e); setStatus('err', 'خطأ في قراءة السحابة: ' + ((e && e.message) || e)); }
+  }
+
+  function noRemote() {
+    if (S.role === 'reader') {
+      showOv('error', 'لا توجد بيانات بعد', 'لم يرفع المالك بيانات المعمل بعد. اطلب منه فتح النظام على جهازه ثم أعد المحاولة.');
+      setStatus('err', 'لا توجد بيانات في السحابة');
+      return;
+    }
+    if (S.promptedRev === 0) return;
+    S.promptedRev = 0; S.blocked = true;
+    const n = (appData.cases || []).length, m = (appData.transactions || []).length;
+    setStatus('err', 'بانتظار قرارك: رفع البيانات');
+    askConfirmation('رفع البيانات إلى السحابة',
+      `لا توجد بيانات في السحابة بعد. سيتم رفع بيانات هذا الجهاز (${n} حالة، ${m} حركة مالية) لتكون النسخة الأساسية التي يراها المراجعون. هل تريد المتابعة؟`,
+      () => { S.blocked = false; push(true); });
+  }
+
+  async function applyRemote(docs, meta) {
+    let s = ''; for (let i = 0; i < (meta.n | 0); i++) s += docs['p' + i].d;
+    const parsed = JSON.parse(await unpack(meta.enc, s));
+    if (!(parsed && parsed.settings && Array.isArray(parsed.doctors))) throw new Error('نسخة السحابة غير صالحة');
+    ['items', 'suppliers', 'workers', 'cases', 'transactions'].forEach(k => { if (!Array.isArray(parsed[k])) parsed[k] = []; });
+    if (!parsed.nextReceiptNum) parsed.nextReceiptNum = 1001;
+    const loc = (typeof appData === 'object' && appData && appData.settings) || {};
+    if (S.role === 'reader') parsed.settings.pinEnabled = false;
+    else ['pinEnabled', 'pinCode'].forEach(k => { if (loc[k] !== undefined) parsed.settings[k] = loc[k]; else delete parsed.settings[k]; });
+    appData = parsed;
+    try { localStorage.setItem(DKEY, JSON.stringify(appData)); } catch (e) { console.warn('cache', e); }
+    S.lastText = payloadText();
+    stSet({ rev: meta.rev, dirty: false });
+    S.blocked = false;
+    hideOv();
+    rerender();
+  }
+
+  /* ---------- الرفع (المالك فقط) ---------- */
+  function payloadText() {
+    const o = Object.assign({}, appData);
+    o.settings = Object.assign({}, appData.settings);
+    delete o.settings.pinCode; delete o.settings.pinEnabled;
+    return JSON.stringify(o);
+  }
+  function schedulePush(ms) {
+    clearTimeout(S.timer);
+    S.timer = setTimeout(() => { S.timer = null; push(false); }, ms);
+  }
+  window.syncSchedule = function () {
+    if (S.localOnly || window.__RO) return;
+    stSet({ dirty: true });
+    if (S.role !== 'owner' || !S.ready) return;
+    if (S.blocked) { setStatus('err', 'لم تتم المزامنة، راجع الإعدادات'); return; }
+    setStatus('pending', 'تغييرات بانتظار الرفع...');
+    schedulePush(2500);
+  };
+  async function push(force) {
+    if (S.role !== 'owner' || S.localOnly || !S.user) return;
+    if (!force && (S.blocked || !S.snapSeen || !S.remote)) return;
+    if (S.pushing) { S.again = true; return; }
+    S.pushing = true;
+    try {
+      const text = payloadText();
+      if (!force && text === S.lastText) { stSet({ dirty: false }); okStatus(false); return; }
+      const { enc, s } = await pack(text);
+      const chunks = splitChunks(s);
+      const rev = (S.remote ? S.remote.rev : 0) + 1, prevN = S.remote ? S.remote.n : 0;
+      const { writeBatch, doc, serverTimestamp } = S.F, b = writeBatch(S.db);
+      chunks.forEach((c, i) => b.set(doc(S.db, 'lab', 'p' + i), { d: c, rev }));
+      for (let i = chunks.length; i < prevN; i++) b.delete(doc(S.db, 'lab', 'p' + i));
+      b.set(doc(S.db, 'lab', 'meta'), {
+        rev, n: chunks.length, enc, writer: devId(), at: serverTimestamp(), size: text.length,
+        cases: (appData.cases || []).length, tx: (appData.transactions || []).length
+      });
+      setStatus('pending', 'جارٍ الرفع...');
+      await b.commit();
+      S.lastText = text;
+      const changed = payloadText() !== text;
+      stSet({ rev, dirty: changed });
+      okStatus(false);
+      if (changed) S.again = true;
+    } catch (e) {
+      console.error(e);
+      const denied = e && e.code === 'permission-denied';
+      setStatus('err', denied ? 'لا تملك صلاحية الرفع، تأكد من قواعد Firebase والبريد' : 'فشل الرفع: ' + ((e && e.message) || e));
+    } finally {
+      S.pushing = false;
+      if (S.again) { S.again = false; schedulePush(1500); }
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && S.timer) { clearTimeout(S.timer); S.timer = null; push(false); }
+  });
+
+  /* ---------- أزرار الإعدادات (المالك) ---------- */
+  window.syncNow = function () {
+    if (S.role !== 'owner') { toast('المزامنة غير جاهزة بعد', 'error'); return; }
+    if (S.blocked) { toast('يوجد قرار معلّق: اختر «تنزيل نسخة السحابة» أو «رفع بيانات هذا الجهاز»', 'error'); return; }
+    clearTimeout(S.timer); S.timer = null; push(false);
+  };
+  window.syncPull = function () {
+    if (!S.lastDocs || !S.lastMeta) { toast('لا توجد نسخة في السحابة بعد', 'error'); return; }
+    closeModal('settings-modal');
+    askConfirmation('تنزيل نسخة السحابة', 'سيتم استبدال بيانات هذا الجهاز بنسخة السحابة. هل تريد المتابعة؟',
+      () => applyRemote(S.lastDocs, S.lastMeta).then(() => { toast('تم تحميل بيانات السحابة'); okStatus(false); }).catch(e => toast('تعذر التحميل: ' + e.message, 'error')));
+  };
+  window.syncForcePush = function () {
+    if (S.role !== 'owner') return;
+    closeModal('settings-modal');
+    askConfirmation('رفع بيانات هذا الجهاز', 'ستحل بيانات هذا الجهاز محل نسخة السحابة عند كل المراجعين. هل تريد المتابعة؟',
+      () => { S.blocked = false; push(true); });
+  };
+  window.syncLogout = function () {
+    const reader = S.role === 'reader';
+    try { closeModal('settings-modal'); } catch (e) {}
+    askConfirmation('تسجيل الخروج',
+      reader ? 'سيتم تسجيل الخروج وحذف نسخة البيانات المحفوظة على هذا الجهاز.' : 'سيُطلب منك تسجيل الدخول عند الفتح التالي. بياناتك تبقى على الجهاز وفي السحابة.',
+      async () => {
+        try { stopListen(); await S.Au.signOut(S.auth); } catch (e) {}
+        try { localStorage.removeItem(RKEY); } catch (e) {}
+        if (reader) {
+          try { await S.F.terminate(S.db); await S.F.clearIndexedDbPersistence(S.db); } catch (e) {}
+          try { [DKEY, SKEY, 'dental_lab_export_meta_v1', 'dental_lab_cloud_cfg', 'lab_sync_init', 'lab_sync_owner'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+          try { indexedDB.deleteDatabase('lab_safety_mirror'); } catch (e) {}
+        }
+        location.reload();
+      });
+  };
+
+  boot();
 })();
 </script>
 
