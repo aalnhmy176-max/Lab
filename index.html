@@ -76,7 +76,10 @@
       for(const k in m) st.setProperty('--d'+k,m[k].join(' '));
     }catch(e){}}
     try{const d=JSON.parse(localStorage.getItem('dental_lab_pro_v4')||'{}');const c=d.settings&&d.settings.custom;
-      if(c){applyThemeVars(c.color);if(c.fontScale)document.documentElement.style.fontSize=c.fontScale+'%';}}catch(e){}
+      if(c){applyThemeVars(c.color);if(c.fontScale)document.documentElement.style.fontSize=c.fontScale+'%';}
+       /* القفل أولاً: إن كان رمز PIN مفعّلاً تُرفع هذه الحالة قبل أول رسم فتظهر شاشة القفل وتُخفى الرئيسية */
+       if(d.settings&&d.settings.pinEnabled&&!window.__RO){document.documentElement.classList.add('app-locked');window.__earlyLabName=d.settings.labName||'';}
+     }catch(e){}
   </script>
 
   <!-- أيقونات Phosphor Icons -->
@@ -468,50 +471,92 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
   body.ro-mode [onclick*="openDsg"],
   body.ro-mode #btn-add-entity { display: none !important; }
 </style>
+<style id="lock-css">
+  /* ===== شاشة القفل: مستقلة عن أي مكتبة لتظهر فوراً قبل الشاشة الرئيسية ===== */
+  html.app-locked{overflow:hidden !important}
+  html.app-locked body > *:not(#lock-screen){visibility:hidden !important}
+  #lock-screen{display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:100000;flex-direction:column;align-items:center;justify-content:center;
+    padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+    color:#fff;background:linear-gradient(135deg,#0f172a 0%,rgb(var(--d900)) 50%,#020617 100%);
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;overscroll-behavior:none;
+    font-family:'Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;overflow:hidden}
+  html.app-locked #lock-screen{display:flex}
+  .lk-wrap{width:100%;max-width:320px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:clamp(8px,2.2vh,18px)}
+  .lk-badge{width:clamp(52px,8vh,68px);height:clamp(52px,8vh,68px);border-radius:22px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);
+    display:flex;align-items:center;justify-content:center;color:rgb(var(--d400));box-shadow:0 8px 24px rgba(0,0,0,.25)}
+  .lk-badge svg{width:54%;height:54%}
+  #lock-lab-name{margin:0;font-weight:800;font-size:1.1rem;line-height:1.5}
+  .lk-sub{margin:2px 0 0;font-size:.75rem;color:#cbd5e1}
+  .lk-hint{margin:4px 0 0;font-size:.7rem;color:rgba(252,211,77,.9)}
+  .lk-hint[hidden]{display:none}
+  .lk-dots{display:flex;gap:16px;justify-content:center;padding:6px 0}
+  .lk-dots span{width:16px;height:16px;border-radius:50%;border:2px solid rgb(var(--d400));transition:transform .15s,background-color .15s,border-color .15s}
+  .lk-dots span.on{background:rgb(var(--d400));transform:scale(1.15)}
+  .lk-dots.shake{animation:lkShake .4s}
+  .lk-dots.shake span.on{background:#fb7185;border-color:#fb7185}
+  @keyframes lkShake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+  .lk-err{margin:0;min-height:1.25rem;font-size:.75rem;font-weight:700;color:#fb7185}
+  .lk-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(8px,1.8vh,14px) clamp(10px,3vw,16px);width:100%}
+  .lk-key{appearance:none;-webkit-appearance:none;border:0;margin:0;padding:0;font:inherit;color:#fff;
+    height:clamp(54px,9.4vh,74px);border-radius:20px;background:rgba(255,255,255,.1);font-size:1.5rem;font-weight:700;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;
+    transition:transform .08s,background-color .12s}
+  .lk-key:active,.lk-key.down{background:rgba(255,255,255,.28);transform:scale(.93)}
+  @media (hover:hover){.lk-key:hover{background:rgba(255,255,255,.2)}}
+  .lk-key svg{width:26px;height:26px}
+  .lk-key.lk-clear{background:rgba(244,63,94,.18);color:#fda4af;font-size:.8rem}
+  .lk-key.lk-clear:active,.lk-key.lk-clear.down{background:rgba(244,63,94,.35)}
+  .lk-pad.wait .lk-key{opacity:.35;pointer-events:none}
+  .lk-bio{appearance:none;-webkit-appearance:none;margin:0;font:inherit;font-weight:700;font-size:.85rem;color:rgb(var(--d300));
+    border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);border-radius:16px;padding:10px 20px;min-height:46px;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .08s,background-color .12s}
+  .lk-bio[hidden]{display:none}
+  .lk-bio:active{transform:scale(.96);background:rgba(255,255,255,.18)}
+  .lk-bio svg{width:22px;height:22px}
+  @media (max-height:560px){.lk-badge{display:none}.lk-key{height:40px;border-radius:14px;font-size:1.15rem}.lk-wrap{gap:4px}.lk-sub{display:none}.lk-dots{padding:2px 0}.lk-dots span{width:12px;height:12px}.lk-err{min-height:1rem}.lk-pad{gap:6px 10px}.lk-bio{min-height:36px;padding:4px 16px}}
+  @media (prefers-reduced-motion:reduce){.lk-dots.shake{animation:none}.lk-key,.lk-bio{transition:none}}
+  @media print{#lock-screen{display:none !important}}
+</style>
 </head>
 <body class="text-slate-800 antialiased select-none sm:select-auto">
 
-  <!-- ==================== شاشة قفل التطبيق (PIN Lock Screen) ==================== -->
-  <div id="lock-screen" class="fixed inset-0 bg-gradient-to-br from-slate-900 via-dental-900 to-slate-950 z-50 hidden flex-col items-center justify-center p-6 text-white">
-    <div class="w-full max-w-xs flex flex-col items-center text-center space-y-5">
-      <div class="w-16 h-16 rounded-3xl bg-white/10 backdrop-blur flex items-center justify-center shadow-lg border border-white/15">
-        <i class="ph-fill ph-lock-key text-3xl text-dental-400"></i>
-      </div>
+  <!-- ==================== شاشة قفل التطبيق (PIN + بصمة) ==================== -->
+  <div id="lock-screen" role="dialog" aria-modal="true" aria-label="شاشة القفل" dir="rtl">
+    <div class="lk-wrap">
+      <div class="lk-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
       <div>
-        <h2 id="lock-lab-name" class="font-extrabold text-lg">معمل النخبة لتركيبات الأسنان</h2>
-        <p class="text-xs text-slate-300 mt-1">أدخل رمز المرور (PIN) المكون من 4 أرقام</p>
-        <p id="lock-default-hint" class="text-[11px] text-amber-300/90 mt-1 hidden">الرمز الافتراضي: 1234</p>
+        <h2 id="lock-lab-name">معمل النخبة لتركيبات الأسنان</h2>
+        <p class="lk-sub">أدخل رمز المرور (PIN) المكون من 4 أرقام</p>
+        <p id="lock-default-hint" class="lk-hint" hidden>الرمز الافتراضي: 1234</p>
       </div>
 
       <!-- مؤشرات الأرقام الأربعة -->
-      <div class="flex items-center justify-center gap-3.5 my-2" dir="ltr">
-        <span id="pin-dot-0" class="w-4 h-4 rounded-full border-2 border-dental-400 transition-all"></span>
-        <span id="pin-dot-1" class="w-4 h-4 rounded-full border-2 border-dental-400 transition-all"></span>
-        <span id="pin-dot-2" class="w-4 h-4 rounded-full border-2 border-dental-400 transition-all"></span>
-        <span id="pin-dot-3" class="w-4 h-4 rounded-full border-2 border-dental-400 transition-all"></span>
+      <div class="lk-dots" id="lk-dots" dir="ltr">
+        <span id="pin-dot-0"></span><span id="pin-dot-1"></span><span id="pin-dot-2"></span><span id="pin-dot-3"></span>
       </div>
 
-      <p id="lock-error-msg" class="text-xs text-rose-400 font-bold h-4"></p>
+      <p id="lock-error-msg" class="lk-err" aria-live="polite"></p>
 
-      <!-- لوحة أرقام لمس مريحة للهاتف -->
-      <div class="grid grid-cols-3 gap-3 w-full" dir="ltr">
-        <button onclick="pressPinDigit('1')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">1</button>
-        <button onclick="pressPinDigit('2')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">2</button>
-        <button onclick="pressPinDigit('3')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">3</button>
-        <button onclick="pressPinDigit('4')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">4</button>
-        <button onclick="pressPinDigit('5')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">5</button>
-        <button onclick="pressPinDigit('6')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">6</button>
-        <button onclick="pressPinDigit('7')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">7</button>
-        <button onclick="pressPinDigit('8')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">8</button>
-        <button onclick="pressPinDigit('9')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">9</button>
-        <button onclick="clearPinInput()" class="h-14 rounded-2xl bg-rose-500/20 text-rose-300 active:scale-95 text-xs font-bold transition">مسح</button>
-        <button onclick="pressPinDigit('0')" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 text-xl font-bold transition">0</button>
-        <button onclick="backspacePinDigit()" class="h-14 rounded-2xl bg-white/10 hover:bg-white/20 active:scale-95 flex items-center justify-center transition">
-          <i class="ph-bold ph-backspace text-xl"></i>
-        </button>
+      <!-- لوحة أرقام: تستجيب لحظة اللمس (pointerdown) وتدعم اللمس السريع المتتابع -->
+      <div class="lk-pad" id="lk-pad" dir="ltr">
+      <button type="button" class="lk-key" data-k="1">1</button>
+      <button type="button" class="lk-key" data-k="2">2</button>
+      <button type="button" class="lk-key" data-k="3">3</button>
+      <button type="button" class="lk-key" data-k="4">4</button>
+      <button type="button" class="lk-key" data-k="5">5</button>
+      <button type="button" class="lk-key" data-k="6">6</button>
+      <button type="button" class="lk-key" data-k="7">7</button>
+      <button type="button" class="lk-key" data-k="8">8</button>
+      <button type="button" class="lk-key" data-k="9">9</button>
+      <button type="button" class="lk-key lk-clear" data-k="clear">مسح</button>
+      <button type="button" class="lk-key" data-k="0">0</button>
+      <button type="button" class="lk-key" data-k="back" aria-label="حذف رقم"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5a2 2 0 0 0-1.344.519l-6.328 5.74a1 1 0 0 0 0 1.481l6.328 5.741A2 2 0 0 0 10 19h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2z"/><path d="m12 9 6 6"/><path d="m18 9-6 6"/></svg></button>
       </div>
+
+      <button type="button" id="lock-bio-btn" class="lk-bio" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg><span>الدخول ببصمة الهاتف</span></button>
     </div>
   </div>
+  <script>(function(){var n=window.__earlyLabName;if(n){var e=document.getElementById('lock-lab-name');if(e)e.textContent=n;}})();</script>
 
   <!-- حاوية التطبيق الرئيسية بمقاس متجاوب مريح للهاتف -->
   <div id="app-shell" class="max-w-lg mx-auto min-h-screen bg-slate-50 shadow-xl relative flex flex-col">
@@ -1593,7 +1638,20 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
         <div>
           <label class="block text-xs font-bold text-slate-600 mb-1">رمز المرور (4 أرقام - الافتراضي 1234)</label>
-          <input type="tel" id="set-pin-code" maxlength="4" pattern="[0-9]{4}" placeholder="1234" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-mono font-bold text-center tracking-widest" />
+          <input type="tel" inputmode="numeric" autocomplete="off" id="set-pin-code" maxlength="4" pattern="[0-9]{4}" placeholder="1234" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-mono font-bold text-center tracking-widest" />
+        </div>
+
+        <!-- الفتح ببصمة الهاتف -->
+        <div id="bio-settings" class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div>
+            <h4 class="text-xs font-bold text-slate-800">الفتح ببصمة الهاتف</h4>
+            <p id="bio-status" class="text-[11px] text-slate-500">غير مفعّلة</p>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="bio-enable-btn" onclick="enableBiometric()" class="bg-dental-600 text-white font-bold py-2 rounded-xl text-xs active:scale-95">تفعيل البصمة</button>
+            <button type="button" id="bio-disable-btn" onclick="disableBiometric()" class="hidden bg-rose-50 text-rose-700 border border-rose-200 font-bold py-2 rounded-xl text-xs active:scale-95">إلغاء البصمة</button>
+          </div>
+          <p class="text-[10px] text-slate-400 leading-relaxed">تعمل مع قفل PIN: يبقى الرمز بديلاً دائماً. تُسجَّل على هذا الجهاز فقط ولا تُصدَّر ضمن النسخ الاحتياطية.</p>
         </div>
 
         <button type="button" onclick="closeModal('settings-modal'); openMsgTemplateModal();" class="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95">
@@ -2194,82 +2252,268 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       return `<p class="text-[10px] text-slate-500 mt-0.5">${line}</p>`;
     }
 
-    // ==================== نظام قفل التطبيق (PIN Lock) ====================
+    // ==================== نظام قفل التطبيق (PIN + بصمة الهاتف) ====================
+    // الفكرة: عند وجود قفل يُرفع الصنف app-locked على <html> قبل أول رسم (انظر أعلى الملف)
+    // فتظهر شاشة القفل أولاً وتبقى الرئيسية مخفية حتى الفتح.
+    const LK_FAIL_KEY = 'lab_pin_fail_v1';   // عدّاد المحاولات الخاطئة (محلي)
+    const LK_BIO_KEY  = 'lab_bio_v1';        // بيانات البصمة لهذا الجهاز فقط (لا تدخل النسخ الاحتياطية ولا المزامنة)
+    let lkBusy = false, lkReady = false, lkWaitTimer = null, lkBioBusy = false, lkBioLast = 0;
+
+    function lkIsLocked() { return document.documentElement.classList.contains('app-locked'); }
+    function lkVibrate(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {} }
+    function lkMsg(t) { const m = document.getElementById('lock-error-msg'); if (m) m.textContent = t || ''; }
+
     function checkLockOnStartup() {
-      if (window.__RO) return;
-      if (appData.settings && appData.settings.pinEnabled) {
-        lockAppNow();
-      }
+      lkReady = true;
+      if (window.__RO) { lkUnlockUI(); return; }
+      if (appData.settings && appData.settings.pinEnabled) lockAppNow({ auto: true });
+      else lkUnlockUI();   // لا قفل: أزل الحالة المبكرة إن كانت مرفوعة
     }
 
-    function lockAppNow() {
+    function lockAppNow(opts) {
       if (window.__RO) return;
+      try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
+      enteredPin = '';
+      lkBusy = false;
+      updatePinDots();
+      lkMsg('');
+      const nameEl = document.getElementById('lock-lab-name');
+      if (nameEl) nameEl.textContent = appData.settings.labName;
+      const hintEl = document.getElementById('lock-default-hint');
+      if (hintEl) hintEl.hidden = (appData.settings.pinCode || '1234') !== '1234';
+      lkRefreshBioButton();
+      document.documentElement.classList.add('app-locked');
+      lkApplyWait();
+      if (opts && opts.auto === true) lkAutoBio();   // طلب البصمة تلقائياً عند التشغيل فقط، لا عند الضغط اليدوي على زر القفل
+    }
+
+    function lkUnlockUI() { document.documentElement.classList.remove('app-locked'); }
+
+    function lkUnlock() {
       enteredPin = '';
       updatePinDots();
-      document.getElementById('lock-error-msg').textContent = '';
-      document.getElementById('lock-lab-name').textContent = appData.settings.labName;
-      const hintEl = document.getElementById('lock-default-hint');
-      if ((appData.settings.pinCode || '1234') === '1234') {
-        hintEl.classList.remove('hidden');
-      } else {
-        hintEl.classList.add('hidden');
+      lkMsg('');
+      clearInterval(lkWaitTimer); lkWaitTimer = null;
+      lkUnlockUI();
+      // حماية من «النقرة الشبحية»: تجاهل اللمس 0.4 ثانية حتى لا تصل النقرة لشريط التنقل خلف القفل
+      document.body.style.pointerEvents = 'none';
+      setTimeout(() => { document.body.style.pointerEvents = ''; }, 400);
+      // عند أول فتح بعد التشغيل: ابدأ دائماً من الرئيسية
+      if (!window.__unlockedOnce) { window.__unlockedOnce = true; try { switchTab('home'); } catch (e) {} }
+      lkVibrate(12);
+    }
+
+    // ---- حماية من التخمين: بعد كل 5 محاولات خاطئة متتالية انتظار (30 ثانية ثم يتضاعف حتى 5 دقائق) ----
+    function lkFailState() { try { return JSON.parse(localStorage.getItem(LK_FAIL_KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function lkClearFails() { try { localStorage.removeItem(LK_FAIL_KEY); } catch (e) {} }
+    function lkWaitLeft() { return Math.max(0, Math.ceil(((lkFailState().until || 0) - Date.now()) / 1000)); }
+    function lkRegisterFail() {
+      const s = lkFailState();
+      s.fails = (s.fails || 0) + 1;
+      if (s.fails % 5 === 0) {
+        const step = Math.floor(s.fails / 5);
+        s.until = Date.now() + Math.min(30 * Math.pow(2, step - 1), 300) * 1000;
       }
-      const lockScreen = document.getElementById('lock-screen');
-      lockScreen.classList.remove('hidden');
-      lockScreen.classList.add('flex');
+      try { localStorage.setItem(LK_FAIL_KEY, JSON.stringify(s)); } catch (e) {}
+      return lkWaitLeft();
+    }
+    function lkApplyWait() {
+      clearInterval(lkWaitTimer); lkWaitTimer = null;
+      const pad = document.getElementById('lk-pad');
+      if (!pad) return;
+      if (lkWaitLeft() <= 0) { pad.classList.remove('wait'); return; }
+      pad.classList.add('wait');
+      const tick = () => {
+        const n = lkWaitLeft();
+        if (n <= 0) { clearInterval(lkWaitTimer); lkWaitTimer = null; pad.classList.remove('wait'); lkMsg(''); }
+        else lkMsg('محاولات خاطئة كثيرة، انتظر ' + n + ' ثانية');
+      };
+      tick();
+      lkWaitTimer = setInterval(tick, 1000);
     }
 
     function pressPinDigit(digit) {
+      if (!lkReady || lkBusy || lkWaitLeft() > 0) return;
       if (enteredPin.length >= 4) return;
       enteredPin += digit;
       updatePinDots();
-
+      lkMsg('');
       if (enteredPin.length === 4) {
-        const correctPin = appData.settings.pinCode || '1234';
-        if (enteredPin === correctPin) {
-          const lockScreen = document.getElementById('lock-screen');
-          lockScreen.classList.add('hidden');
-          lockScreen.classList.remove('flex');
-          enteredPin = '';
-          updatePinDots();
-          // حماية من «النقرة الشبحية»: تجاهل اللمس 0.4 ثانية حتى لا تصل النقرة لشريط التنقل خلف القفل
-          document.body.style.pointerEvents = 'none';
-          setTimeout(() => { document.body.style.pointerEvents = ''; }, 400);
-          // عند أول فتح بعد التشغيل: ابدأ دائماً من الرئيسية
-          if (!window.__unlockedOnce) { window.__unlockedOnce = true; try { switchTab('home'); } catch (e) {} }
+        if (enteredPin === (appData.settings.pinCode || '1234')) {
+          lkClearFails();
+          lkUnlock();
         } else {
-          document.getElementById('lock-error-msg').textContent = 'رمز المرور غير صحيح، حاول مجدداً';
+          lkBusy = true;
+          const wait = lkRegisterFail();
+          const box = document.getElementById('lk-dots');
+          if (box) { box.classList.remove('shake'); void box.offsetWidth; box.classList.add('shake'); }
+          lkVibrate([40, 40, 40]);
+          lkMsg('رمز المرور غير صحيح، حاول مجدداً');
           setTimeout(() => {
             enteredPin = '';
+            lkBusy = false;
+            if (box) box.classList.remove('shake');
             updatePinDots();
+            if (wait > 0) lkApplyWait();
           }, 450);
         }
       }
     }
 
     function backspacePinDigit() {
+      if (lkBusy) return;
       enteredPin = enteredPin.slice(0, -1);
       updatePinDots();
-      document.getElementById('lock-error-msg').textContent = '';
+      lkMsg('');
     }
 
     function clearPinInput() {
+      if (lkBusy) return;
       enteredPin = '';
       updatePinDots();
-      document.getElementById('lock-error-msg').textContent = '';
+      lkMsg('');
     }
 
     function updatePinDots() {
       for (let i = 0; i < 4; i++) {
         const dot = document.getElementById(`pin-dot-${i}`);
-        if (!dot) continue;
-        if (i < enteredPin.length) {
-          dot.classList.add('bg-dental-400', 'scale-110');
-        } else {
-          dot.classList.remove('bg-dental-400', 'scale-110');
-        }
+        if (dot) dot.classList.toggle('on', i < enteredPin.length);
       }
     }
+
+    // ---- الفتح ببصمة الهاتف (WebAuthn: مستشعر البصمة/الوجه/قفل الشاشة في الجهاز نفسه) ----
+    function lkBioSupported() { return !!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials && navigator.credentials.get && window.crypto && crypto.getRandomValues); }
+    function lkBioGet() { try { const o = JSON.parse(localStorage.getItem(LK_BIO_KEY) || 'null'); return o && o.id ? o : null; } catch (e) { return null; } }
+    function lkRand(n) { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+    function lkB64(buf) { const b = new Uint8Array(buf); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+    function lkUnB64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s); const b = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i); return b; }
+
+    function lkRefreshBioButton() {
+      const btn = document.getElementById('lock-bio-btn');
+      if (btn) btn.hidden = !(lkBioSupported() && lkBioGet());
+    }
+
+    function lkAutoBio() {
+      if (lkBioSupported() && lkBioGet()) setTimeout(() => lkTryBio(false), 350);
+    }
+
+    async function lkTryBio(manual) {
+      if (lkBioBusy || !lkIsLocked()) return;
+      const cred = lkBioGet();
+      if (!cred || !lkBioSupported()) return;
+      if (!manual && (document.visibilityState !== 'visible' || Date.now() - lkBioLast < 1500)) return;
+      lkBioBusy = true; lkBioLast = Date.now();
+      try {
+        const a = await navigator.credentials.get({ publicKey: {
+          challenge: lkRand(32),
+          rpId: location.hostname,
+          allowCredentials: [{ type: 'public-key', id: lkUnB64(cred.id), transports: ['internal'] }],
+          userVerification: 'required',
+          timeout: 60000
+        } });
+        // بت UV في authenticatorData = تحقق الجهاز فعلاً من صاحب الهاتف (بصمة/وجه/قفل شاشة)
+        const flags = a && a.response && a.response.authenticatorData ? new Uint8Array(a.response.authenticatorData)[32] : 0;
+        if (flags & 0x04) { lkClearFails(); lkUnlock(); }
+        else lkMsg('تعذر التحقق من البصمة، استخدم الرمز');
+      } catch (e) {
+        const n = e && e.name;
+        if (n === 'InvalidStateError' || n === 'NotFoundError') {
+          try { localStorage.removeItem(LK_BIO_KEY); } catch (x) {}
+          lkRefreshBioButton();
+          lkMsg('البصمة لم تعد مسجّلة على هذا الجهاز، استخدم الرمز');
+        } else if (manual && n && n !== 'NotAllowedError' && n !== 'AbortError') {
+          lkMsg('تعذر استخدام البصمة، استخدم الرمز');
+        }
+        // NotAllowedError = ألغى المستخدم أو لم يُسمح بالطلب التلقائي: نبقى على لوحة الأرقام بصمت
+      } finally { lkBioBusy = false; }
+    }
+
+    async function enableBiometric() {
+      if (!lkBioSupported()) { showToast('الفتح بالبصمة يحتاج متصفحاً حديثاً واتصالاً آمناً (HTTPS)', 'error'); return; }
+      try {
+        const cred = await navigator.credentials.create({ publicKey: {
+          challenge: lkRand(32),
+          rp: { name: 'نظام المعمل', id: location.hostname },
+          user: { id: lkRand(16), name: 'lab-owner', displayName: (appData.settings.labName || 'المعمل') },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+          timeout: 60000,
+          attestation: 'none'
+        } });
+        localStorage.setItem(LK_BIO_KEY, JSON.stringify({ id: lkB64(cred.rawId), at: new Date().toISOString() }));
+        refreshBioSettingsUI();
+        showToast('تم تفعيل الفتح بالبصمة على هذا الجهاز');
+      } catch (e) {
+        const n = e && e.name;
+        if (n === 'NotAllowedError' || n === 'AbortError') showToast('تم إلغاء تسجيل البصمة', 'error');
+        else if (n === 'NotSupportedError') showToast('هذا الجهاز لا يدعم البصمة أو لا يوجد قفل شاشة مفعّل فيه', 'error');
+        else showToast('تعذر تفعيل البصمة على هذا الجهاز', 'error');
+      }
+    }
+
+    function disableBiometric() {
+      try { localStorage.removeItem(LK_BIO_KEY); } catch (e) {}
+      refreshBioSettingsUI();
+      showToast('تم إلغاء الفتح بالبصمة');
+    }
+
+    function refreshBioSettingsUI() {
+      const st = document.getElementById('bio-status');
+      const en = document.getElementById('bio-enable-btn');
+      const di = document.getElementById('bio-disable-btn');
+      if (!st || !en || !di) return;
+      const ok = lkBioSupported(), on = ok && !!lkBioGet();
+      if (!ok) st.textContent = 'غير مدعومة هنا (تحتاج متصفحاً حديثاً واتصال HTTPS)';
+      else st.textContent = on ? 'مفعّلة على هذا الجهاز ✓' : 'غير مفعّلة';
+      en.disabled = !ok;
+      en.classList.toggle('opacity-50', !ok);
+      en.textContent = on ? 'إعادة تسجيل البصمة' : 'تفعيل البصمة';
+      di.classList.toggle('hidden', !on);
+    }
+
+    // ---- ربط لوحة الأرقام: الاستجابة لحظة اللمس + لوحة المفاتيح + الضغط المطوّل على الحذف ----
+    (function lkInit() {
+      const pad = document.getElementById('lk-pad');
+      if (!pad) return;
+      let hold = null;
+      const act = k => { if (k === 'back') backspacePinDigit(); else if (k === 'clear') clearPinInput(); else pressPinDigit(k); };
+      const keyOf = e => (e.target && e.target.closest) ? e.target.closest('[data-k]') : null;
+      const downEv = ('PointerEvent' in window) ? 'pointerdown' : 'touchstart';
+      pad.addEventListener(downEv, e => {
+        const b = keyOf(e);
+        if (!b) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.cancelable) e.preventDefault();
+        b.classList.add('down');
+        setTimeout(() => b.classList.remove('down'), 120);
+        lkVibrate(8);
+        act(b.dataset.k);
+        clearTimeout(hold);
+        if (b.dataset.k === 'back') hold = setTimeout(clearPinInput, 600);   // ضغط مطوّل على الحذف = مسح الكل
+      }, { passive: false });
+      ['pointerup', 'pointercancel', 'touchend', 'touchcancel'].forEach(ev => pad.addEventListener(ev, () => clearTimeout(hold)));
+      pad.addEventListener('contextmenu', e => e.preventDefault());
+      // التفعيل بلوحة المفاتيح/قارئ الشاشة يصل كنقرة بلا إحداثيات (detail = 0)
+      pad.addEventListener('click', e => { const b = keyOf(e); if (b && e.detail === 0) act(b.dataset.k); });
+
+      const bio = document.getElementById('lock-bio-btn');
+      if (bio) bio.addEventListener('click', () => lkTryBio(true));   // click لأن بعض المتصفحات تشترط لمسة كاملة لفتح البصمة
+
+      document.addEventListener('keydown', e => {
+        if (!lkIsLocked() || e.ctrlKey || e.metaKey || e.altKey) return;
+        let k = e.key;
+        const ar = '٠١٢٣٤٥٦٧٨٩'.indexOf(k);
+        if (ar >= 0) k = String(ar);
+        if (/^[0-9]$/.test(k)) { e.preventDefault(); e.stopPropagation(); pressPinDigit(k); }
+        else if (k === 'Backspace') { e.preventDefault(); e.stopPropagation(); backspacePinDigit(); }
+        else if (k === 'Escape' || k === 'Delete') { e.preventDefault(); e.stopPropagation(); clearPinInput(); }
+      }, true);
+
+      // العودة للتطبيق من الخلفية وهو مقفول: اعرض طلب البصمة مجدداً
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && lkIsLocked()) lkAutoBio(); });
+      // شبكة أمان: لا تبقَ لوحة الأرقام معطّلة إن تعذّر تشغيل checkLockOnStartup لسبب ما
+      window.addEventListener('load', () => setTimeout(() => { lkReady = true; }, 800));
+    })();
 
     // تاريخ اليوم بالتوقيت المحلي (toISOString يعطي توقيت UTC فيتأخر التاريخ يوماً بعد منتصف الليل في بعض البلدان)
     function localToday() {
@@ -5250,6 +5494,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       document.getElementById('set-lab-phones').value = appData.settings.phones || '';
       document.getElementById('set-pin-enabled').checked = Boolean(appData.settings.pinEnabled);
       document.getElementById('set-pin-code').value = appData.settings.pinCode || '1234';
+      if (typeof refreshBioSettingsUI === 'function') refreshBioSettingsUI();
       if (typeof cloudLoadFields === 'function') cloudLoadFields();
       tempLogoDataUrl = appData.settings.logoDataUrl || '';
       updateSettingsLogoPreview();
@@ -5289,7 +5534,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const address = document.getElementById('set-lab-address').value.trim();
       const phones = document.getElementById('set-lab-phones').value.trim();
       const pinEnabled = document.getElementById('set-pin-enabled').checked;
-      const pinCode = document.getElementById('set-pin-code').value.trim();
+      const pinCode = document.getElementById('set-pin-code').value.trim().replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x0660).replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x06F0);
 
       if (pinEnabled && !/^\d{4}$/.test(pinCode)) {
         showToast('يرجى إدخال رمز مرور مكون من 4 أرقام فقط', 'error');
@@ -5732,7 +5977,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     ['click','touchstart','keydown'].forEach(ev => document.addEventListener(ev, () => { czLastAct = Date.now(); }, {passive:true}));
     setInterval(() => {
       const c = cfg(); const ls = document.getElementById('lock-screen');
-      if(c.autoLockMin > 0 && appData.settings.pinEnabled && ls && ls.classList.contains('hidden') && Date.now() - czLastAct > c.autoLockMin * 60000) lockAppNow();
+      if(c.autoLockMin > 0 && appData.settings.pinEnabled && typeof lkIsLocked === 'function' && !lkIsLocked() && Date.now() - czLastAct > c.autoLockMin * 60000) lockAppNow();
     }, 15000);
 
     window.addEventListener('DOMContentLoaded', () => {
