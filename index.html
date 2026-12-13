@@ -419,6 +419,10 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
   /* 7) قفل تمرير الصفحة خلف النافذة المفتوحة */
   html:has(.fixed.inset-0:not(.hidden)){ overflow:hidden; }
 
+
+  /* 8) أداء التمرير: طبقات مستقلة للأشرطة الثابتة وإزالة ما يسبب إعادة رسم أثناء السحب */
+  html body #app-shell > header, html body #app-shell > nav{ will-change:transform; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+  @supports (overflow:clip){ html{ overflow-x:clip; } }
   @media (prefers-reduced-motion:reduce){
     .tab-section, [id$="-modal"].fixed, [id$="-modal"].fixed > div, .nav-btn{ animation:none !important; transition:none !important; }
   }
@@ -524,7 +528,6 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       <section id="tab-home" class="tab-section space-y-4">
         <!-- [UX] ملخص اليوم + بحث سريع (عنصر مستقل لا يتأثر بإعدادات إخفاء الكتل) -->
         <aside id="ux-home-top" class="space-y-3 no-print">
-          <div id="ux-today-strip" class="grid grid-cols-4 gap-2"></div>
           <div class="relative">
             <input id="ux-quick-search" type="search" inputmode="search" autocomplete="off" placeholder="بحث سريع: مريض، طبيب، رقم إرسالية، نوع التركيبة..." oninput="uxQuickSearch(this.value)" class="w-full bg-white border border-slate-200 rounded-2xl pr-10 pl-3 py-2.5 text-xs font-semibold text-slate-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-teal-500/40" />
             <i class="ph-bold ph-magnifying-glass absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-base pointer-events-none"></i>
@@ -7711,7 +7714,7 @@ window.addEventListener('DOMContentLoaded', () => {
 </script>
 
 <script id="ux-smooth-js">
-/* تأثير الارتداد المطاطي (كالآيفون) لأجهزة أندرويد والمتصفحات اللمسية. على iOS يعمل أصلياً. */
+/* ارتداد مطاطي خفيف (سحب قليل) لأجهزة أندرويد. على iOS يعمل أصلياً. */
 (function(){
   try{
     var ua = navigator.userAgent || '';
@@ -7719,11 +7722,12 @@ window.addEventListener('DOMContentLoaded', () => {
     if (isIOS || !('ontouchstart' in window)) return;
     var main = document.querySelector('#app-shell main');
     if (!main) return;
-    var startY = 0, active = false, dragging = false, D = 240, C = 0.55, timer = 0;
 
-    function scrollTop(){ return window.pageYOffset || document.documentElement.scrollTop || 0; }
-    function atTop(){ return scrollTop() <= 0; }
-    function atBottom(){ var d = document.documentElement; return window.innerHeight + scrollTop() >= d.scrollHeight - 1; }
+    var D = 52, C = 0.5;                 /* D = أقصى مسافة تمدد بالبكسل، C = شدة المقاومة */
+    var startY = 0, maxScroll = 0, active = false, dragging = false, dir = 0, off = 0, raf = 0, timer = 0;
+
+    function rubber(x){ var a = Math.abs(x); return (x < 0 ? -1 : 1) * (1 - 1 / ((a * C / D) + 1)) * D; }
+    function paint(){ raf = 0; main.style.transform = 'translate3d(0,' + off.toFixed(1) + 'px,0)'; }
     function innerScrollable(el){
       while (el && el !== document.body && el.nodeType === 1){
         if (el.scrollHeight > el.clientHeight + 1){
@@ -7734,38 +7738,44 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       return false;
     }
-    function rubber(x){ var a = Math.abs(x); return (x < 0 ? -1 : 1) * (1 - 1 / ((a * C / D) + 1)) * D; }
+    function begin(){
+      clearTimeout(timer);
+      dragging = true;
+      main.style.transition = 'none';
+      main.style.willChange = 'transform';
+    }
     function release(){
       if (!dragging) return;
-      dragging = false;
-      main.style.transition = 'transform .6s cubic-bezier(.2,1.25,.3,1)';
+      dragging = false; dir = 0; off = 0;
+      if (raf){ cancelAnimationFrame(raf); raf = 0; }
+      main.style.transition = 'transform .42s cubic-bezier(.22,1,.36,1)';
       main.style.transform = 'translate3d(0,0,0)';
-      clearTimeout(timer);
-      timer = setTimeout(function(){ main.style.transition = ''; main.style.transform = ''; }, 650);
+      timer = setTimeout(function(){ main.style.transition = ''; main.style.transform = ''; main.style.willChange = ''; }, 460);
     }
 
     document.addEventListener('touchstart', function(e){
-      active = false; dragging = false;
+      active = false;
+      if (dragging) release();
       if (e.touches.length !== 1) return;
       if (document.querySelector('.fixed.inset-0:not(.hidden)')) return;
       if (innerScrollable(e.target)) return;
-      clearTimeout(timer);
-      main.style.transition = 'none';
+      var de = document.documentElement;
+      maxScroll = de.scrollHeight - window.innerHeight;     /* مرة واحدة فقط لكل لمسة */
       startY = e.touches[0].clientY;
       active = true;
     }, { passive: true });
 
     document.addEventListener('touchmove', function(e){
       if (!active) return;
-      var d = e.touches[0].clientY - startY;
-      if ((d > 0 && atTop()) || (d < 0 && atBottom())){
-        dragging = true;
-        main.style.transform = 'translate3d(0,' + rubber(d).toFixed(1) + 'px,0)';
-      } else if (dragging){
-        release(); active = false;
-      } else {
-        startY = e.touches[0].clientY;
+      var y = e.touches[0].clientY, sc = window.pageYOffset || 0, d = y - startY;
+      if (!dragging){
+        var atTop = sc <= 0, atBottom = sc >= maxScroll - 1;
+        if ((d > 6 && atTop) || (d < -6 && atBottom)){ dir = d > 0 ? 1 : -1; begin(); }
+        else { if ((d > 0 && !atTop) || (d < 0 && !atBottom)) startY = y; return; }
       }
+      if (d * dir <= 0){ release(); startY = y; return; }   /* عاد الإصبع: أنهِ التمدد بنعومة */
+      off = rubber(d - dir * 6);
+      if (!raf) raf = requestAnimationFrame(paint);
     }, { passive: true });
 
     ['touchend','touchcancel'].forEach(function(ev){
@@ -7794,24 +7804,6 @@ window.addEventListener('DOMContentLoaded', () => {
   var card = 'bg-white rounded-2xl shadow-sm border border-slate-100';
 
   function today(){ return (typeof localToday === 'function') ? localToday() : ymd(new Date()); }
-
-  function renderToday(){
-    var el = document.getElementById('ux-today-strip'); if (!el) return;
-    var t = today();
-    var cs = appData.cases.filter(function(c){ return c.date === t; });
-    var teeth = cs.reduce(function(s,c){ return s + teethOf(c); }, 0);
-    var inn = appData.transactions.filter(function(x){ return x.date === t && isIn(x); }).reduce(function(s,x){ return s + num(x.amount); }, 0);
-    var out = appData.transactions.filter(function(x){ return x.date === t && isOut(x); }).reduce(function(s,x){ return s + num(x.amount); }, 0);
-    var tile = function(icon, label, val, color){
-      return '<div class="' + card + ' p-2.5 text-center"><i class="ph-fill ' + icon + ' text-base ' + color + '"></i>' +
-        '<div class="text-sm font-extrabold text-slate-800 mt-0.5 leading-tight">' + val + '</div>' +
-        '<div class="text-[10px] text-slate-500 font-semibold">' + label + '</div></div>';
-    };
-    el.innerHTML = tile('ph-folder-open', 'حالات اليوم', cs.length, 'text-indigo-500') +
-                   tile('ph-tooth', 'أسنان اليوم', teeth, 'text-teal-600') +
-                   tile('ph-arrow-down-left', 'قبض اليوم', short(inn), 'text-emerald-600') +
-                   tile('ph-arrow-up-right', 'صرف اليوم', short(out), 'text-rose-500');
-  }
 
   function renderDebtors(){
     var el = document.getElementById('ux-debtors'); if (!el) return;
@@ -7917,7 +7909,7 @@ window.addEventListener('DOMContentLoaded', () => {
   };
 
   function renderAll(){
-    try { renderToday(); renderDebtors(); renderWeek(); renderMonth(); } catch (e) { if (window.console) console.warn('ux-home', e); }
+    try { renderDebtors(); renderWeek(); renderMonth(); } catch (e) { if (window.console) console.warn('ux-home', e); }
     var q = document.getElementById('ux-quick-search');
     if (q && q.value) { try { window.uxQuickSearch(q.value); } catch(e){} }
   }
