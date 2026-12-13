@@ -6492,7 +6492,7 @@ window.handleSaveFinance = function(e){
     const inner = src.innerHTML + (f && !src.querySelector('.stmt-footer') ? `<div style="text-align:center;font-size:11px;color:#64748b;margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:8px">${esc(f)}</div>` : '');
     const oldCss = document.getElementById('pg-print-css'); if(oldCss) oldCss.remove();   // الإيصال يعود لهوامشه المعتادة
     pa.classList.remove('rp-flush', 'pg-mode'); pa.style.cssText = '';
-    const go = () => { pa.style.cssText = ''; pa.classList.remove('hidden'); window.print(); setTimeout(() => pa.classList.add('hidden'), 500); };
+    const go = () => { pa.style.cssText = ''; pa.classList.remove('hidden'); repTitleOn(id); window.print(); setTimeout(() => pa.classList.add('hidden'), 500); };
     if(id === 'receipt-printable'){ pa.innerHTML = inner; go(); return; }
 
     const tmp = document.createElement('div'); tmp.innerHTML = inner;
@@ -6522,19 +6522,52 @@ window.handleSaveFinance = function(e){
 
   window.printElement = repPrint;
 
-  // اسم ملف الـ PDF المقترح
-  function repFileName(id){
-    const lab = ((appData.settings && appData.settings.labName) || '').trim();
-    let t = '';
-    if(id === 'daily-journal-printable') t = 'التقرير اليومي';
-    else {
-      const cat = document.getElementById('stmt-category');
-      t = cat && cat.selectedOptions[0] ? cat.selectedOptions[0].textContent.trim().replace(/^\d+\.\s*/, '') : 'تقرير';
-      const ent = document.getElementById('stmt-entity-id'), w = document.getElementById('stmt-entity-wrapper');
-      if(ent && w && !w.classList.contains('hidden') && ent.selectedOptions[0]) t += ' - ' + ent.selectedOptions[0].textContent.trim();
+  // اسم ملف الـ PDF المقترح: "اسم صاحب الكشف + الفترة" مثل: أحمد الشميري شهر 11-2026
+  // (علامة / غير مسموحة في أسماء الملفات، لذلك تُكتب الشهر والسنة بشرطة)
+  const APP_TITLE = document.title;
+  function repPeriodLabel(){
+    const g = i => document.getElementById(i);
+    const monthLbl = ym => { const m = /^(\d{4})-(\d{2})$/.exec(ym || ''); return m ? 'شهر ' + Number(m[2]) + '-' + m[1] : ''; };
+    const mw = g('stmt-month-wrapper'), mi = g('stmt-month-input');
+    if(mw && !mw.classList.contains('hidden') && mi && mi.value){ const l = monthLbl(mi.value); if(l) return l; }
+    const f = (g('stmt-from') || {}).value || '', t = (g('stmt-to') || {}).value || '';
+    const pd = s => /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
+    const pf = pd(f), pt = pd(t);
+    if(pf && pt){
+      const last = new Date(+pt[1], +pt[2], 0).getDate();
+      if(pf[1] === pt[1] && pf[2] === pt[2] && pf[3] === '01' && +pt[3] === last) return monthLbl(pf[1] + '-' + pf[2]);
+      if(pf[1] === pt[1] && pf[2] === '01' && pf[3] === '01' && pt[2] === '12' && pt[3] === '31') return 'سنة ' + pf[1];
+      if(f === t) return 'يوم ' + f;
+      return 'من ' + f + ' إلى ' + t;
     }
-    const d = new Date(), p2 = n => String(n).padStart(2, '0');
-    return [lab, t, d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate())].filter(Boolean).join(' - ').replace(/[\\\/:*?"<>|]+/g, ' ');
+    if(pf) return 'من ' + f;
+    if(pt) return 'حتى ' + t;
+    return '';
+  }
+  function repFileName(id){
+    let t = '';
+    if(id === 'daily-journal-printable'){
+      const lab = ((appData.settings && appData.settings.labName) || '').trim();
+      const d = new Date(), p2 = n => String(n).padStart(2, '0');
+      t = [lab, 'التقرير اليومي', d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate())].filter(Boolean).join(' - ');
+    } else {
+      const cat = document.getElementById('stmt-category');
+      let base = cat && cat.selectedOptions[0] ? cat.selectedOptions[0].textContent.trim().replace(/^\d+\.\s*/, '') : 'تقرير';
+      const ent = document.getElementById('stmt-entity-id'), w = document.getElementById('stmt-entity-wrapper');
+      let isEnt = false;
+      if(ent && w && !w.classList.contains('hidden') && ent.selectedOptions[0]){ base = ent.selectedOptions[0].textContent.trim(); isEnt = true; }
+      const per = repPeriodLabel();
+      t = per ? base + ' ' + per : (isEnt ? base + ' كشف حساب' : base);
+    }
+    return t.replace(/[\\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim() || 'تقرير';
+  }
+  // يضبط عنوان الصفحة قبل الطباعة ليقترح المتصفح اسم الملف، ثم يعيده بعدها
+  function repTitleOn(id){
+    if(id === 'receipt-printable') return;
+    try { document.title = repFileName(id); } catch(e) { return; }
+    const restore = () => { document.title = APP_TITLE; window.removeEventListener('afterprint', restore); };
+    window.addEventListener('afterprint', restore);
+    setTimeout(restore, 20000);
   }
 
   // تصدير PDF: يمر بنفس مسار الطباعة تماماً (نفس الهوامش وحجم الورق والاتجاه والتذييل والشعار)
