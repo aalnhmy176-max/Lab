@@ -376,6 +376,54 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     .ph-bold.ph-x{--ph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z' fill='%23000' stroke='%23000' stroke-width='8' stroke-linejoin='round'/%3E%3C/svg%3E")}
     .ph-fill.ph-x{--ph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM181.66,170.34a8,8,0,0,1-11.32,11.32L128,139.31,85.66,181.66a8,8,0,0,1-11.32-11.32L116.69,128,74.34,85.66A8,8,0,0,1,85.66,74.34L128,116.69l42.34-42.35a8,8,0,0,1,11.32,11.32L139.31,128Z' fill='%23000'/%3E%3C/svg%3E")}
   </style>
+  <style id="ux-smooth-css">
+  /* ===== تطوير السلاسة والتمرير (يحافظ على كل التصميم السابق) ===== */
+
+  /* 1) إصلاح عدم الوصول لأسفل الصفحة: القاعدة القديمة كانت تُلغي مساحة شريط التنقل السفلي */
+  html body{ padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+  html{ -webkit-overflow-scrolling:touch; scroll-padding-top:calc(64px + env(safe-area-inset-top)); }
+
+  /* 2) الارتداد المطاطي كالآيفون: مفعّل أصلياً على iOS، ومعطّل على أندرويد (يمنع تحديث الصفحة بالخطأ) ويُستبدل بتأثير JS */
+  html body{ overscroll-behavior-y:contain; }
+  @supports (-webkit-touch-callout:none){ html, html body{ overscroll-behavior-y:auto; } }
+
+  /* 3) ارتفاعات تراعي شريط المتصفح في الجوال */
+  @supports (height:100dvh){
+    html body #app-shell{ min-height:100dvh; }
+    html body .max-h-\[90vh\]{ max-height:90dvh; }
+    html body .max-h-\[92vh\]{ max-height:92dvh; }
+  }
+
+  /* 4) الشريط العلوي والسفلي يحترمان الحواف الآمنة (النوتش وشريط الهوم) */
+  html body #app-shell > nav{ padding-bottom:calc(.375rem + env(safe-area-inset-bottom)); }
+  @media (display-mode: standalone){
+    html body{ padding-top:0; }
+    html body #app-shell > header{ padding-top:calc(.5rem + env(safe-area-inset-top)); }
+  }
+
+  /* 5) حركات ناعمة بنمط زنبركي */
+  @keyframes uxTabIn{ from{opacity:0;transform:translate3d(0,14px,0)} to{opacity:1;transform:none} }
+  @keyframes uxFade{ from{opacity:0} to{opacity:1} }
+  @keyframes uxSheet{ from{opacity:0;transform:translate3d(0,44px,0) scale(.97)} to{opacity:1;transform:none} }
+  .tab-section:not(.hidden){ animation:uxTabIn .34s cubic-bezier(.22,1,.36,1) backwards; }
+  [id$="-modal"].fixed:not(.hidden){ animation:uxFade .2s ease-out backwards; }
+  [id$="-modal"].fixed:not(.hidden) > div{ animation:uxSheet .4s cubic-bezier(.2,1.12,.3,1) backwards; will-change:transform; }
+  .nav-btn{ transition:transform .2s cubic-bezier(.3,1.5,.5,1), color .2s, background-color .2s; }
+  .nav-btn:active{ transform:scale(.88); }
+  button:not(.nav-btn):active{ transition:transform .12s; }
+
+  /* 6) نوافذ وجداول: تمرير داخلي سلس لا يحرّك الصفحة خلفه */
+  [id$="-modal"].fixed, [id$="-modal"].fixed > div{ overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+  .overflow-x-auto{ -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; }
+
+  /* 7) قفل تمرير الصفحة خلف النافذة المفتوحة */
+  html:has(.fixed.inset-0:not(.hidden)){ overflow:hidden; }
+
+  @media (prefers-reduced-motion:reduce){
+    .tab-section, [id$="-modal"].fixed, [id$="-modal"].fixed > div, .nav-btn{ animation:none !important; transition:none !important; }
+  }
+  @media print{ html body{ padding:0 !important; } html body #app-shell > nav{ display:none; } }
+  </style>
 </head>
 <body class="text-slate-800 antialiased select-none sm:select-auto">
 
@@ -7642,6 +7690,71 @@ window.addEventListener('DOMContentLoaded', () => {
     if (t - (stamp.get(b) || 0) < 800) { e.stopImmediatePropagation(); e.preventDefault(); return; }
     stamp.set(b, t);
   }, true);
+})();
+</script>
+
+<script id="ux-smooth-js">
+/* تأثير الارتداد المطاطي (كالآيفون) لأجهزة أندرويد والمتصفحات اللمسية. على iOS يعمل أصلياً. */
+(function(){
+  try{
+    var ua = navigator.userAgent || '';
+    var isIOS = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (isIOS || !('ontouchstart' in window)) return;
+    var main = document.querySelector('#app-shell main');
+    if (!main) return;
+    var startY = 0, active = false, dragging = false, D = 240, C = 0.55, timer = 0;
+
+    function scrollTop(){ return window.pageYOffset || document.documentElement.scrollTop || 0; }
+    function atTop(){ return scrollTop() <= 0; }
+    function atBottom(){ var d = document.documentElement; return window.innerHeight + scrollTop() >= d.scrollHeight - 1; }
+    function innerScrollable(el){
+      while (el && el !== document.body && el.nodeType === 1){
+        if (el.scrollHeight > el.clientHeight + 1){
+          var o = getComputedStyle(el).overflowY;
+          if (o === 'auto' || o === 'scroll') return true;
+        }
+        el = el.parentElement;
+      }
+      return false;
+    }
+    function rubber(x){ var a = Math.abs(x); return (x < 0 ? -1 : 1) * (1 - 1 / ((a * C / D) + 1)) * D; }
+    function release(){
+      if (!dragging) return;
+      dragging = false;
+      main.style.transition = 'transform .6s cubic-bezier(.2,1.25,.3,1)';
+      main.style.transform = 'translate3d(0,0,0)';
+      clearTimeout(timer);
+      timer = setTimeout(function(){ main.style.transition = ''; main.style.transform = ''; }, 650);
+    }
+
+    document.addEventListener('touchstart', function(e){
+      active = false; dragging = false;
+      if (e.touches.length !== 1) return;
+      if (document.querySelector('.fixed.inset-0:not(.hidden)')) return;
+      if (innerScrollable(e.target)) return;
+      clearTimeout(timer);
+      main.style.transition = 'none';
+      startY = e.touches[0].clientY;
+      active = true;
+    }, { passive: true });
+
+    document.addEventListener('touchmove', function(e){
+      if (!active) return;
+      var d = e.touches[0].clientY - startY;
+      if ((d > 0 && atTop()) || (d < 0 && atBottom())){
+        dragging = true;
+        main.style.transform = 'translate3d(0,' + rubber(d).toFixed(1) + 'px,0)';
+      } else if (dragging){
+        release(); active = false;
+      } else {
+        startY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    ['touchend','touchcancel'].forEach(function(ev){
+      document.addEventListener(ev, function(){ active = false; release(); }, { passive: true });
+    });
+  }catch(err){}
 })();
 </script>
 
