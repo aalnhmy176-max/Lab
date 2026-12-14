@@ -968,6 +968,9 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           <button onclick="openDoubleEntryModal()" class="col-span-2 bg-indigo-700 hover:bg-indigo-800 text-white p-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95">
             <i class="ph-bold ph-scales text-lg"></i> قيد يومية مزدوج (من حـ/ مدين إلى حـ/ دائن)
           </button>
+          <button onclick="switchTab('accounting')" class="col-span-2 bg-gradient-to-l from-dental-700 to-dental-500 text-white p-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95">
+            <i class="ph-bold ph-tree-structure text-lg"></i> المحاسبة وشجرة الحسابات والتقارير المالية
+          </button>
         </div>
 
         <!-- تبديل بين سجل الحركات ودفتر اليومية العامة -->
@@ -1120,7 +1123,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       <!-- ==================== 7. تبويب المحاسبة (شجرة الحسابات والتقارير المالية) ==================== -->
       <section id="tab-accounting" class="tab-section hidden space-y-3">
         <div class="bg-white p-3.5 rounded-3xl shadow-sm border border-slate-100 space-y-2.5">
-          <h2 class="font-bold text-base text-slate-800 flex items-center gap-2"><i class="ph-fill ph-tree-structure text-dental-600 text-xl"></i> المحاسبة وشجرة الحسابات</h2>
+          <div class="flex items-center justify-between"><h2 class="font-bold text-base text-slate-800 flex items-center gap-2"><i class="ph-fill ph-tree-structure text-dental-600 text-xl"></i> المحاسبة وشجرة الحسابات</h2><button onclick="switchTab('finance')" class="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 active:scale-95">رجوع للمالية</button></div>
           <div class="grid grid-cols-5 gap-1 bg-slate-200/80 p-1 rounded-2xl text-[10px] font-bold">
             <button class="acc-pill py-2 rounded-xl transition" data-v="tree" onclick="accView('tree')">الشجرة</button>
             <button class="acc-pill py-2 rounded-xl transition" data-v="ledger" onclick="accView('ledger')">الأستاذ</button>
@@ -1148,7 +1151,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     <!-- شريط التنقل السفلي الثابت (Mobile Bottom Nav) -->
     <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-lg bg-white border-t border-slate-200 px-1.5 py-1.5 z-30 shadow-[0_-4px_15px_rgba(0,0,0,0.04)]">
-      <div class="grid grid-cols-7 gap-0.5">
+      <div class="grid grid-cols-6 gap-0.5">
         <button onclick="switchTab('home')" id="nav-home" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-dental-700 font-bold">
           <i class="ph-fill ph-house text-lg"></i>
           <span class="text-[10px] mt-0.5">الرئيسية</span>
@@ -1172,10 +1175,6 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         <button onclick="switchTab('statements')" id="nav-statements" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500">
           <i class="ph ph-file-text text-lg"></i>
           <span class="text-[10px] mt-0.5">الكشوف</span>
-        </button>
-        <button onclick="switchTab('accounting')" id="nav-accounting" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-slate-500">
-          <i class="ph ph-tree-structure text-lg"></i>
-          <span class="text-[10px] mt-0.5">الحسابات</span>
         </button>
       </div>
     </nav>
@@ -8951,7 +8950,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const _sw = window.switchTab;
   window.switchTab = function (n, s) {
     _sw(n, s);
-    if (n === 'accounting') { if (!$('acc-to').value) $('acc-to').value = ''; render(); }
+    if (n === 'accounting') { const f = $('nav-finance'); if (f) { f.classList.add('text-dental-700', 'font-bold'); f.classList.remove('text-slate-500'); } render(); }
   };
 })();
 
