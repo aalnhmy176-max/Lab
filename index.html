@@ -1854,6 +1854,10 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
             <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
           </label>
         </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="runIntegrityCheck()" class="bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95"><i class="ph-bold ph-seal-check"></i> فحص سلامة البيانات</button>
+          <button onclick="restorePreImport()" class="bg-amber-50 text-amber-800 border border-amber-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95"><i class="ph-bold ph-arrow-counter-clockwise"></i> استرجاع ما قبل الاستيراد</button>
+        </div>
 
         <div class="pt-1 space-y-2">
           <input id="bk-pass" type="password" autocomplete="new-password" placeholder="كلمة سر النسخة المشفرة (6 خانات فأكثر)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs font-bold text-center" />
@@ -6001,6 +6005,74 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       showToast(ok ? 'تم تصدير الملف إلى هاتفك' : 'تعذر تصدير الملف', ok ? 'success' : 'error');
     }
 
+    // ===== فحص سلامة البيانات (قبل الاستيراد وعند الطلب) =====
+    function labIntegrity(d){
+      const err = [], warn = [];
+      const isNum = v => v !== '' && v != null && isFinite(Number(v));
+      const names = {doctors:'الأطباء', suppliers:'الموردين', workers:'العمال', items:'الأصناف', cases:'الحالات', transactions:'الحركات المالية'};
+      Object.keys(names).forEach(k => {
+        const seen = new Set();
+        (d[k] || []).forEach((x, i) => {
+          if(!x || typeof x !== 'object'){ err.push(names[k] + ': سجل رقم ' + (i + 1) + ' تالف'); return; }
+          if(x.id == null || x.id === ''){ err.push(names[k] + ': سجل رقم ' + (i + 1) + ' بلا معرّف'); return; }
+          if(seen.has(x.id)) err.push(names[k] + ': معرّف مكرر (' + x.id + ')');
+          seen.add(x.id);
+        });
+      });
+      const ids = k => new Set((d[k] || []).map(x => x && x.id));
+      const dr = ids('doctors'), su = ids('suppliers'), wo = ids('workers');
+      (d.cases || []).forEach(c => {
+        if(!c) return;
+        if(!isNum(c.total)) err.push('حالة #' + (c.receiptNo || '؟') + ': المبلغ غير رقمي');
+        if(!dr.has(c.doctorId)) warn.push('حالة #' + (c.receiptNo || '؟') + ': الطبيب غير موجود');
+      });
+      const need = {doctor_payment:dr, supplier_purchase:su, supplier_payment:su, worker_wage:wo, worker_commission:wo, worker_payout:wo};
+      (d.transactions || []).forEach(t => {
+        if(!t) return;
+        const r = (t.voucherNo ? 'سند ' + t.voucherNo : 'حركة ' + (t.date || ''));
+        if(!isNum(t.amount)) err.push(r + ': المبلغ غير رقمي');
+        if(t.type === 'double_entry' && (!t.debitAcc || !t.creditAcc)) err.push(r + ': قيد مزدوج ناقص الحسابات');
+        if(need[t.type] && !need[t.type].has(t.partyId)) warn.push(r + ': الطرف المرتبط غير موجود');
+      });
+      return {err, warn};
+    }
+    function labIntegrityText(r){
+      const cut = a => a.slice(0, 6).join('\n• ') + (a.length > 6 ? '\n… و' + (a.length - 6) + ' أخرى' : '');
+      let t = '';
+      if(r.err.length) t += 'أخطاء (' + r.err.length + '):\n• ' + cut(r.err) + '\n\n';
+      if(r.warn.length) t += 'تنبيهات (' + r.warn.length + '):\n• ' + cut(r.warn);
+      return t.trim();
+    }
+    // مطابقة الأرصدة: الصناديق والذمم مقابل دفتر اليومية العام
+    function runIntegrityCheck(){
+      try{
+        const r = labIntegrity(appData), lines = [];
+        if(typeof window.accJournal === 'function'){
+          const J = window.accJournal(), net = (code, deb) => J.reduce((a, l) => a + (l.dr === code ? (deb ? l.amt : -l.amt) : 0) + (l.cr === code ? (deb ? -l.amt : l.amt) : 0), 0);
+          const sum = (arr, fn) => (arr || []).reduce((a, x) => a + fn(x.id), 0);
+          const chk = (name, a, b) => { if(Math.abs(a - b) > 0.01) r.err.push('عدم تطابق ' + name + ': ' + a + ' مقابل ' + b + ' في اليومية'); };
+          chk('الصندوق العام', getVaultStats('main').balance, net('1101', true));
+          chk('صندوق المالك', getVaultStats('owner').balance, net('1102', true));
+          chk('ذمم الأطباء', sum(appData.doctors, getDoctorBalance), net('1201', true));
+          chk('الموردين', sum(appData.suppliers, getSupplierBalance), net('2101', false));
+          chk('مستحقات العمال', sum(appData.workers, getWorkerBalance), net('2102', false));
+        }
+        if(!r.err.length && !r.warn.length) alert('✓ البيانات سليمة، والأرصدة متطابقة بين الصناديق والذمم ودفتر اليومية.');
+        else alert('نتيجة فحص البيانات:\n\n' + labIntegrityText(r));
+      }catch(e){ console.error(e); showToast('تعذر إجراء الفحص', 'error'); }
+    }
+    // استرجاع النسخة التي أُخذت تلقائياً قبل آخر استيراد
+    function restorePreImport(){
+      let snap = null;
+      try{ snap = JSON.parse(localStorage.getItem('lab_pre_import_backup') || 'null'); }catch(e){}
+      if(!snap || !snap.data){ showToast('لا توجد نسخة قبل الاستيراد على هذا الجهاز', 'error'); return; }
+      closeModal('settings-modal');
+      askConfirmation('استرجاع ما قبل الاستيراد', 'سيتم استرجاع بياناتك كما كانت قبل آخر استيراد (بتاريخ ' + new Date(snap.at).toLocaleString('ar-YE') + '). هل تريد المتابعة؟', () => {
+        appData = snap.data; saveData(); applyCustomization(); renderLabLogoInUI(); renderLabContactInUI(); switchTab('home');
+        showToast('تم استرجاع البيانات السابقة');
+      });
+    }
+
     function importBackup(event) {
       const input = event.target;
       const file = input.files[0];
@@ -6024,11 +6096,16 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           }
           ['items', 'suppliers', 'workers', 'cases', 'transactions'].forEach(k => { if (!Array.isArray(parsed[k])) parsed[k] = []; });
           if (!parsed.nextReceiptNum) parsed.nextReceiptNum = 1001;
+          // فحص الملف قبل الاستيراد: الأخطاء تمنع الاستيراد، والتنبيهات تُعرض للمراجعة
+          const rep = labIntegrity(parsed);
+          if (rep.err.length) { alert('لم يتم الاستيراد لحماية بياناتك. الملف يحتوي أخطاء:\n\n' + labIntegrityText(rep)); return; }
           closeModal('settings-modal');
           askConfirmation(
             'استيراد ملف بيانات',
-            `سيتم استبدال البيانات والإعدادات الحالية بما في الملف (${parsed.cases.length} حالة، ${parsed.transactions.length} حركة مالية). هل تريد المتابعة؟`,
+            `سيتم استبدال البيانات والإعدادات الحالية بما في الملف (${parsed.cases.length} حالة، ${parsed.transactions.length} حركة مالية). سيُحفظ نسخة من بياناتك الحالية قبل الاستبدال ويمكنك استرجاعها.` + (rep.warn.length ? `\n\nتنبيهات (${rep.warn.length}): ` + rep.warn.slice(0, 3).join('، ') + (rep.warn.length > 3 ? ' ...' : '') : '') + ` هل تريد المتابعة؟`,
             () => {
+              try { localStorage.setItem('lab_pre_import_backup', JSON.stringify({ at: new Date().toISOString(), data: appData })); }
+              catch (_) { exportDataToPhone('pre-import'); }   // إن امتلأ التخزين نصدّر نسخة للهاتف بدلاً منه
               appData = parsed;
               saveData();
               applyCustomization();
@@ -6113,7 +6190,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       decimals:0, currencyPos:'after', thousand:true, nextReceipt:'',
       navHidden:[], navLabels:{}, homeHidden:[], startTab:'home',
       expenseCats:['مشتريات خامات ومواد','كهرباء وطاقة','إيجار المعمل','صيانة أجهزة وأفران','نقل وتوصيل حالات','ضيافة ونثريات'],
-      printFooter:'', printLogo:true, stmtCols:{}, logoSize:0, footerAlign:'center', footerSize:11, sigOn:false, sig1:'توقيع المحاسب', sig2:'توقيع المستلم', stmtShow:{logo:true,lab:true,contact:true,date:true,teeth:true,cost:true,dueDoc:false,due:true,paid:true,balance:true,totals:true}, titleText:'', voucherAuto:true, voucherPrefix:'', colsV2:true, logoMode:'inline', bannerH:0, bannerFit:'contain', logoW:0, logoH:0, bannerW:100, logoAlign:'center', logoRadius:12, logoFrame:true, logoFlush:true, headBg:'', zebra:false, tblFont:0,
+      printFooter:'', footerOn:{}, printLogo:true, stmtCols:{}, logoSize:0, footerAlign:'center', footerSize:11, sigOn:false, sig1:'توقيع المحاسب', sig2:'توقيع المستلم', stmtShow:{logo:true,lab:true,contact:true,date:true,teeth:true,cost:true,dueDoc:false,due:true,paid:true,balance:true,totals:true}, titleText:'', voucherAuto:true, voucherPrefix:'', colsV2:true, logoMode:'inline', bannerH:0, bannerFit:'contain', logoW:0, logoH:0, bannerW:100, logoAlign:'center', logoRadius:12, logoFrame:true, logoFlush:true, headBg:'', zebra:false, tblFont:0,
       autoLockMin:0, autoExport:true, exportOnlyChanged:true, exportPrefix:'dental_lab', exportStamp:'datetime', exportGapMin:0, exportAsk:true, countryCode:'', pageSize:'auto', pageOrient:'auto', printBW:false, recTitle:'', recFooter:'', recShowCalc:true, recShowPrev:true, recShowBal:true, alertDebt:0, alertCash:0, privacyBlur:false, defTeeth:1, rememberDoctor:false, toastSec:2.8
     };
     const CZ_NAV = [['home','الرئيسية'],['cases','الحالات'],['items','الأصناف'],['entities','الأطراف'],['finance','المالية'],['statements','الكشوف']];
@@ -6123,6 +6200,15 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     let czColor = '#0d9488';
 
     function cfg(){ return Object.assign({}, CUST_DEFAULTS, (appData.settings && appData.settings.custom) || {}); }
+    // ===== تخصيص ظهور التذييل لكل تقرير =====
+    // الافتراضي: يظهر في كل التقارير عدا كشفي المورد والعامل (حفاظاً على السلوك السابق)
+    const CZ_FOOTER_REPORTS = [['doctor','كشف حساب الطبيب'],['supplier','كشف حساب المورد'],['worker','كشف حساب العامل'],['monthly_cases_teeth','تقرير الحالات والأسنان (شهري)'],['cases_detail','تقرير الحالات التفصيلي'],['monthly_income','تقرير الدخل الشهري'],['monthly_expenses','تقرير المصروفات الشهري'],['vaults','تقرير الصناديق'],['summary','تقرير الأرباح والمصروفات'],['journal','اليومية العامة'],['receipt','سند القبض / الإيصال'],['acc','تقارير المحاسبة (الأستاذ والميزان...)']];
+    function czFooterOn(key){
+      const m = cfg().footerOn || {};
+      if(Object.prototype.hasOwnProperty.call(m, key)) return m[key] !== false;
+      return !['supplier','worker'].includes(key);
+    }
+    function czPrintKey(id){ return {'daily-journal-printable':'journal','receipt-printable':'receipt','acc-printable':'acc'}[id] || null; }
     function esc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
     // تنسيق المبالغ حسب الإعدادات
@@ -6138,7 +6224,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     window.printElement = function(id){
       const src = document.getElementById(id), pa = document.getElementById('print-area');
       if(!src || !pa) return;
-      const f = cfg().printFooter;
+      const f = czFooterOn(czPrintKey(id)) ? cfg().printFooter : '';
       pa.innerHTML = src.innerHTML + (f && !src.querySelector('.stmt-footer') ? `<div style="text-align:center;font-size:11px;color:#64748b;margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:8px">${esc(f)}</div>` : '');
       pa.classList.remove('hidden'); window.print();
       setTimeout(()=>pa.classList.add('hidden'), 500);
@@ -6212,6 +6298,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           ${chk('cz-printlogo', c.printLogo !== false, 'إظهار شعار المعمل عند الطباعة')}
           ${lab('نص التذييل أسفل الكشف (اتركه فارغاً لإخفائه)')}<textarea id="cz-footer" rows="3" placeholder="مثال: الرجاء السداد خلال 15 يوماً، شكراً لتعاملكم معنا" class="${CZI}">${esc(c.printFooter)}</textarea>
           <div class="grid grid-cols-2 gap-2"><div>${lab('محاذاة التذييل')}${sel('cz-falign',[['right','يمين'],['center','وسط'],['left','يسار']],c.footerAlign)}</div><div>${lab('حجم خط التذييل')}<input type="number" id="cz-fsize" min="8" max="20" value="${c.footerSize}" class="${CZI}"/></div></div>
+          <div class="bg-white border border-slate-200 rounded-xl p-2 space-y-1"><div class="text-[11px] font-bold text-slate-600">إظهار نص التذييل في التقارير التالية:</div>${CZ_FOOTER_REPORTS.map(([k,t]) => chk('cz-fo-' + k, czFooterOn(k), t)).join('')}</div>
           ${chk('cz-sigon', c.sigOn, 'إظهار خانات التوقيع أسفل الكشف')}
           <div class="grid grid-cols-2 gap-2"><input id="cz-sig1" value="${esc(c.sig1)}" class="${CZI}"/><input id="cz-sig2" value="${esc(c.sig2)}" class="${CZI}"/></div>`) +
         sec('eye', 'عناصر الكشف (إظهار / إخفاء)', `<div class="grid grid-cols-1 gap-1.5">${CZ_SHOW.map(([k,t]) => chk('cz-sh-' + k, Object.assign({}, CUST_DEFAULTS.stmtShow, c.stmtShow)[k] !== false, t)).join('')}</div>${lab('عنوان كشف الحساب (بدل «كشف حساب»)')}<input id="cz-title" value="${esc(c.titleText)}" placeholder="كشف حساب" class="${CZI}"/>`) +
@@ -6240,7 +6327,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         color: czColor, fontScale: parseInt(g('cz-font').value) || 100,
         decimals: num('cz-decimals', 0, 0, 4), currencyPos: g('cz-curpos').value, thousand: g('cz-thousand').checked, nextReceipt: '',
         navHidden: navHidden.includes(startTab) ? navHidden.filter(k => k !== startTab) : navHidden, navLabels, homeHidden, startTab,
-        expenseCats: cats, printFooter: g('cz-footer').value.trim(), printLogo: g('cz-printlogo').checked,
+        expenseCats: cats, printFooter: g('cz-footer').value.trim(), footerOn: Object.fromEntries(CZ_FOOTER_REPORTS.map(([k]) => [k, g('cz-fo-' + k).checked])), printLogo: g('cz-printlogo').checked,
         stmtCols: czCols, logoSize: parseInt(g('cz-logo').value) || 0, footerAlign: g('cz-falign').value, footerSize: num('cz-fsize', 11, 8, 20), sigOn: g('cz-sigon').checked, sig1: g('cz-sig1').value.trim(), sig2: g('cz-sig2').value.trim(),
         stmtShow: Object.fromEntries(CZ_SHOW.map(([k]) => [k, g('cz-sh-' + k).checked])), titleText: g('cz-title').value.trim(), voucherAuto: false, voucherPrefix: g('cz-vprefix').value.trim(), colsV2: true, logoMode: g('cz-logomode').value, bannerH: num('cz-bannerh', 0, 0, 400), bannerFit: g('cz-bannerfit').value, logoW: num('cz-logow', 0, 0, 600), logoH: num('cz-logoh', 0, 0, 400), bannerW: num('cz-bannerw', 100, 10, 100), logoAlign: g('cz-logoalign').value, logoRadius: Math.min(80, Math.max(0, isNaN(parseInt(g('cz-logoradius').value)) ? 12 : parseInt(g('cz-logoradius').value))), logoFrame: g('cz-logoframe').checked, logoFlush: g('cz-logoflush').checked, headBg: g('cz-headon').checked ? g('cz-headbg').value : '', zebra: g('cz-zebra').checked, tblFont: num('cz-tblfont', 0, 0, 20),
         autoLockMin: num('cz-autolock', 0, 0, 240)
@@ -6468,8 +6555,8 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const isCred = ['supplier','worker'].includes(cat);   // الموردون والعمال دائنون: نحن من نسدّدهم
       let h = '';
       if(c.sigOn) h += `<div style="display:flex;gap:24px;margin-top:28px;font-size:11px;font-weight:700;color:#475569"><div style="flex:1;text-align:center;border-top:1px solid #94a3b8;padding-top:4px">${esc(c.sig1)}</div><div style="flex:1;text-align:center;border-top:1px solid #94a3b8;padding-top:4px">${esc(c.sig2)}</div></div>`;
-      if(c.printFooter && !isCred) h += `<div style="margin-top:12px;font-size:${c.footerSize}px;text-align:${c.footerAlign};white-space:pre-line;color:#475569;border-top:1px dashed #cbd5e1;padding-top:8px">${esc(c.printFooter)}</div>`;
-      if(h || isCred) pr.insertAdjacentHTML('beforeend', `<div class="stmt-footer">${h}</div>`);   // حاوية فارغة تمنع مسارات الطباعة من إضافة التذييل تلقائياً
+      if(c.printFooter && czFooterOn(cat)) h += `<div style="margin-top:12px;font-size:${c.footerSize}px;text-align:${c.footerAlign};white-space:pre-line;color:#475569;border-top:1px dashed #cbd5e1;padding-top:8px">${esc(c.printFooter)}</div>`;
+      pr.insertAdjacentHTML('beforeend', `<div class="stmt-footer">${h}</div>`);   // حاوية فارغة تمنع مسارات الطباعة من إضافة التذييل تلقائياً
     }
   </script>
 
@@ -7088,7 +7175,7 @@ window.handleSaveFinance = function(e){
 
   function repPrint(id){
     const src = document.getElementById(id), pa = document.getElementById('print-area'); if(!src || !pa) return;
-    const c = cfg(), r = repGet(), f = c.printFooter;
+    const c = cfg(), r = repGet(), f = czFooterOn(czPrintKey(id)) ? c.printFooter : '';
     const inner = src.innerHTML + (f && !src.querySelector('.stmt-footer') ? `<div style="text-align:center;font-size:11px;color:#64748b;margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:8px">${esc(f)}</div>` : '');
     const oldCss = document.getElementById('pg-print-css'); if(oldCss) oldCss.remove();   // الإيصال يعود لهوامشه المعتادة
     pa.classList.remove('rp-flush', 'pg-mode'); pa.style.cssText = '';
@@ -9035,13 +9122,13 @@ window.addEventListener('DOMContentLoaded', () => {
   /* بناء دفتر اليومية العام (قيود مزدوجة متوازنة) من كل بيانات النظام الحالية */
   function build() {
     const a = appData, L = [];
-    const P = (date, ref, desc, dr, cr, amt) => { amt = Math.abs(+amt) || 0; if (amt && dr && cr) L.push({ date: date || '', ref, desc: String(desc).trim(), dr, cr, amt }); };
+    const P = (date, ref, desc, dr, cr, amt) => { amt = +amt || 0; if (!amt || !dr || !cr) return; if (amt < 0) { const x = dr; dr = cr; cr = x; amt = -amt; } /* المبلغ السالب = قيد عكسي */ L.push({ date: date || '', ref, desc: String(desc).trim(), dr, cr, amt }); };
     const pn = (list, id) => { const x = (list || []).find(z => z.id === id); return x ? x.name : ''; };
     const O = '0000-00-00';
     const ob = (arr, ctl, deb) => (arr || []).forEach(p => {
       const v = +p.openingBalance || 0; if (!v) return;
       const pos = v > 0, dr = (deb ? pos : !pos) ? ctl : '3201', cr = (deb ? pos : !pos) ? '3201' : ctl;
-      P(O, 'افتتاحي', 'رصيد افتتاحي — ' + p.name, dr, cr, v);
+      P(O, 'افتتاحي', 'رصيد افتتاحي — ' + p.name, dr, cr, Math.abs(v));   // الاتجاه محدد أعلاه حسب الإشارة
     });
     ob(a.doctors, '1201', 1); ob(a.suppliers, '2101', 0); ob(a.workers, '2102', 0);
     (a.cases || []).forEach(c => P(c.date, 'حالة #' + (c.receiptNo || ''), (c.patientName || '') + ' — ' + pn(a.doctors, c.doctorId), '1201', '4101', c.total));
@@ -9202,6 +9289,7 @@ window.addEventListener('DOMContentLoaded', () => {
     try { $('acc-printable').innerHTML = V[view](build()); } catch (e) { $('acc-printable').innerHTML = '<div class="text-rose-600 text-xs">تعذر عرض التقرير: ' + esc(e.message) + '</div>'; console.error(e); }
   }
   window.accRender = render;
+  window.accJournal = build;   // يُستخدم في فحص سلامة البيانات ومطابقة الأرصدة
   window.accView = v => { view = v; render(); };
   window.accToggle = c => { closed.has(c) ? closed.delete(c) : closed.add(c); render(); };
   window.accLedger = c => { ledAcc = c; view = 'ledger'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
