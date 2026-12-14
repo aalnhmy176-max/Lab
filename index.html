@@ -5641,6 +5641,12 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
               <span class="text-[10px] text-amber-700 block">الرصيد السابق</span>
               <span class="font-extrabold text-xs text-amber-700">${formatMoney(opening)}</span>
             </div>
+            ${isDoctor ? `
+            <div class="bg-sky-50/70 p-2.5 rounded-xl border border-sky-100">
+              <span class="text-[10px] text-sky-700 block">إجمالي التكلفة</span>
+              <span class="font-extrabold text-xs text-sky-700">${formatMoney(totalDebit)}</span>
+            </div>
+            ` : ''}
             <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/60">
               <span class="text-[10px] text-slate-500 block">${isDoctor ? 'إجمالي الحالات' : 'إجمالي المستحق'}</span>
               <span class="font-extrabold text-xs text-slate-800">${formatMoney(totalDebit + opening)}</span>
@@ -6065,7 +6071,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       decimals:0, currencyPos:'after', thousand:true, nextReceipt:'',
       navHidden:[], navLabels:{}, homeHidden:[], startTab:'home',
       expenseCats:['مشتريات خامات ومواد','كهرباء وطاقة','إيجار المعمل','صيانة أجهزة وأفران','نقل وتوصيل حالات','ضيافة ونثريات'],
-      printFooter:'', printLogo:true, stmtCols:{}, logoSize:0, footerAlign:'center', footerSize:11, sigOn:false, sig1:'توقيع المحاسب', sig2:'توقيع المستلم', stmtShow:{logo:true,lab:true,contact:true,date:true,teeth:true,dueDoc:false,due:true,paid:true,balance:true,totals:true}, titleText:'', voucherAuto:true, voucherPrefix:'', colsV2:true, logoMode:'inline', bannerH:0, bannerFit:'contain', logoW:0, logoH:0, bannerW:100, logoAlign:'center', logoRadius:12, logoFrame:true, logoFlush:true, headBg:'', zebra:false, tblFont:0,
+      printFooter:'', printLogo:true, stmtCols:{}, logoSize:0, footerAlign:'center', footerSize:11, sigOn:false, sig1:'توقيع المحاسب', sig2:'توقيع المستلم', stmtShow:{logo:true,lab:true,contact:true,date:true,teeth:true,cost:true,dueDoc:false,due:true,paid:true,balance:true,totals:true}, titleText:'', voucherAuto:true, voucherPrefix:'', colsV2:true, logoMode:'inline', bannerH:0, bannerFit:'contain', logoW:0, logoH:0, bannerW:100, logoAlign:'center', logoRadius:12, logoFrame:true, logoFlush:true, headBg:'', zebra:false, tblFont:0,
       autoLockMin:0, autoExport:true, exportOnlyChanged:true, exportPrefix:'dental_lab', exportStamp:'datetime', exportGapMin:0, exportAsk:true, countryCode:'', pageSize:'auto', pageOrient:'auto', printBW:false, recTitle:'', recFooter:'', recShowCalc:true, recShowPrev:true, recShowBal:true, alertDebt:0, alertCash:0, privacyBlur:false, defTeeth:1, rememberDoctor:false, toastSec:2.8
     };
     const CZ_NAV = [['home','الرئيسية'],['cases','الحالات'],['items','الأصناف'],['entities','الأطراف'],['finance','المالية'],['statements','الكشوف']];
@@ -6224,7 +6230,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
   </script>
   <script>
     // ==================== تخصيص الكشوف: الأعمدة والفترة والتذييل ====================
-    const CZ_SHOW = [['logo','الشعار'],['lab','اسم المعمل'],['contact','العنوان وأرقام الهاتف'],['date','تاريخ الكشف'],['teeth','مربع إجمالي الأسنان (الطبيب)'],['dueDoc','مربع إجمالي الحالات (الطبيب)'],['due','مربع إجمالي المستحق (مورد/عامل)'],['prev','مربع الرصيد السابق'],['paid','مربع إجمالي المدفوع'],['balance','مربع الرصيد المتبقي'],['totals','صف الإجماليات أسفل الجداول']];
+    const CZ_SHOW = [['logo','الشعار'],['lab','اسم المعمل'],['contact','العنوان وأرقام الهاتف'],['date','تاريخ الكشف'],['teeth','مربع إجمالي الأسنان (الطبيب)'],['dueDoc','مربع إجمالي الحالات (الطبيب)'],['due','مربع إجمالي المستحق (مورد/عامل)'],['prev','مربع الرصيد السابق'],['cost','مربع إجمالي التكلفة (الطبيب)'],['paid','مربع إجمالي المدفوع'],['balance','مربع الرصيد المتبقي'],['totals','صف الإجماليات أسفل الجداول']];
     const CZ_COLS_DEF = {
       doctor:{title:'كشف حساب الطبيب', cols:[['التاريخ',1],['البيان والتفاصيل',1],['الأسنان',1],['التكلفة',1],['المدفوع',1],['رقم السند',1],['رقم الإرسالية',1],['الرصيد',1],['المبلغ',0],['م',0],['نوع الحركة',0],['التركيبات المتحركة',0]]},
       supplier:{title:'كشف حساب المورد', cols:[['التاريخ',1],['البيان والتفاصيل',1],['المدفوع',1,'مدين (المسحوبات / المدفوع)'],['التكلفة',1,'دائن (المستحق / الراتب / الفاتورة)'],['الرصيد',1],['رقم السند',1],['رقم الإرسالية',0],['المبلغ',0],['م',0],['نوع الحركة',0]]},
@@ -6402,7 +6408,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       if(!show.contact){ const h3 = pr.querySelector('h3'), p = h3 && h3.nextElementSibling; if(p && p.tagName === 'P' && p.className.includes('text-[10px]')) hide(p); }
       if(!show.date) pr.querySelectorAll('div').forEach(d => { if(d.children.length === 2 && d.children[0].textContent.trim() === 'تاريخ الكشف') hide(d); });
       if(isEnt){
-        const map = {'إجمالي الأسنان':'teeth','إجمالي المدفوع':'paid','الرصيد المتبقي':'balance','الرصيد السابق':'prev','إجمالي المستحق':'due','إجمالي الحالات':'dueDoc'};
+        const map = {'إجمالي الأسنان':'teeth','إجمالي المدفوع':'paid','الرصيد المتبقي':'balance','الرصيد السابق':'prev','إجمالي المستحق':'due','إجمالي الحالات':'dueDoc','إجمالي التكلفة':'cost'};
         pr.querySelectorAll('.grid > div').forEach(b => { const sp = b.querySelector('span'), k = sp && map[sp.textContent.trim()]; if(k && show[k] === false) hide(b); });
       }
       if(!show.totals) pr.querySelectorAll('tfoot').forEach(hide);
@@ -6714,7 +6720,7 @@ const DSG_DEF = {align:'right', titleSize:0, border:'default', density:'normal',
   order:['head','noteTop','boxes','totTop','table','totBot','noteBot']};
 const DSG_CATS = [['doctor','كشف الطبيب'],['supplier','كشف المورد'],['worker','كشف العامل'],['cases','تقرير الحالات والأسنان'],['income','تقرير الدخل'],['expenses','تقرير المصروفات']];
 const DSG_BLK = {head:'الترويسة (الشعار والاسم)', noteTop:'ملاحظة علوية', boxes:'مربعات الملخص', totTop:'الإجماليات العلوية', table:'الجدول', totBot:'الإجماليات السفلية', noteBot:'ملاحظة سفلية'};
-const DSG_BOXES = ['إجمالي الأسنان','الرصيد السابق','إجمالي الحالات','إجمالي المستحق','إجمالي المدفوع','الرصيد المتبقي'];
+const DSG_BOXES = ['إجمالي الأسنان','الرصيد السابق','إجمالي التكلفة','إجمالي الحالات','إجمالي المستحق','إجمالي المدفوع','الرصيد المتبقي'];
 const DSG_TOT_DEF = {
   supplier:[{id:'a',label:'إجمالي مدين',src:'المدفوع',op:'sum',pos:'row',fmt:'money',suffix:''},{id:'b',label:'إجمالي دائن',src:'التكلفة',op:'sum',pos:'row',fmt:'money',suffix:''},{id:'c',label:'الرصيد النهائي',src:'الرصيد',op:'last',pos:'row',fmt:'money',suffix:''}]};
 DSG_TOT_DEF.worker = DSG_TOT_DEF.supplier;
