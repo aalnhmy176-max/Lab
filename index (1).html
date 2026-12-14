@@ -1124,16 +1124,23 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       <section id="tab-accounting" class="tab-section hidden space-y-3">
         <div class="bg-white p-3.5 rounded-3xl shadow-sm border border-slate-100 space-y-2.5">
           <div class="flex items-center justify-between"><h2 class="font-bold text-base text-slate-800 flex items-center gap-2"><i class="ph-fill ph-tree-structure text-dental-600 text-xl"></i> المحاسبة وشجرة الحسابات</h2><button onclick="switchTab('finance')" class="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 active:scale-95">رجوع للمالية</button></div>
-          <div class="grid grid-cols-5 gap-1 bg-slate-200/80 p-1 rounded-2xl text-[10px] font-bold">
+          <div class="grid grid-cols-4 gap-1 bg-slate-200/80 p-1 rounded-2xl text-[10px] font-bold">
             <button class="acc-pill py-2 rounded-xl transition" data-v="tree" onclick="accView('tree')">الشجرة</button>
             <button class="acc-pill py-2 rounded-xl transition" data-v="ledger" onclick="accView('ledger')">الأستاذ</button>
             <button class="acc-pill py-2 rounded-xl transition" data-v="tb" onclick="accView('tb')">الميزان</button>
             <button class="acc-pill py-2 rounded-xl transition" data-v="is" onclick="accView('is')">الدخل</button>
             <button class="acc-pill py-2 rounded-xl transition" data-v="bs" onclick="accView('bs')">الميزانية</button>
+            <button class="acc-pill py-2 rounded-xl transition" data-v="aging" onclick="accView('aging')">أعمار الديون</button>
+            <button class="acc-pill py-2 rounded-xl transition" data-v="analytics" onclick="accView('analytics')">التحليل</button>
+            <button class="acc-pill py-2 rounded-xl transition" data-v="budget" onclick="accView('budget')">الموازنة</button>
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div><label class="block text-[10px] font-bold text-slate-500 mb-1">من تاريخ</label><input type="date" id="acc-from" onchange="accRender()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 text-xs"></div>
             <div><label class="block text-[10px] font-bold text-slate-500 mb-1">إلى تاريخ</label><input type="date" id="acc-to" onchange="accRender()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 text-xs"></div>
+          </div>
+          <div class="flex gap-4 text-[11px] font-bold text-slate-600 no-print">
+            <label class="flex items-center gap-1"><input type="checkbox" id="acc-o-zero" onchange="accOpt('zero',this.checked)"> إظهار الحسابات الصفرية</label>
+            <label class="flex items-center gap-1"><input type="checkbox" id="acc-o-dec" onchange="accOpt('dec',this.checked)"> كسور عشرية</label>
           </div>
           <div class="flex gap-1.5 flex-wrap text-[11px] font-bold no-print">
             <button onclick="accRange('all')" class="px-2.5 py-1 rounded-lg bg-slate-100">الكل</button>
@@ -1141,6 +1148,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
             <button onclick="accRange('year')" class="px-2.5 py-1 rounded-lg bg-slate-100">هذه السنة</button>
             <button onclick="accPrint()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white mr-auto">طباعة</button>
             <button onclick="accPdf()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white">PDF</button>
+            <button onclick="accCsv()" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white">Excel</button>
           </div>
         </div>
         <div id="acc-printable" class="bg-white p-3.5 rounded-3xl shadow-sm border border-slate-100"></div>
@@ -8735,7 +8743,7 @@ window.addEventListener('DOMContentLoaded', () => {
   const TN = { asset: 'أصول', liab: 'خصوم', equity: 'حقوق ملكية', rev: 'إيرادات', exp: 'مصروفات' };
   const D = t => t === 'asset' || t === 'exp';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const fm = n => { n = Math.round((+n || 0) * 100) / 100; return (n < 0 ? '(' : '') + Math.abs(n).toLocaleString('en-US') + (n < 0 ? ')' : ''); };
+  const fm = n => { const k = (appData.settings.acc || {}).dec ? 100 : 1; n = Math.round((+n || 0) * k) / k; return (n < 0 ? '(' : '') + Math.abs(n).toLocaleString('en-US') + (n < 0 ? ')' : ''); };
   const $ = id => document.getElementById(id);
   let view = 'tree', ledAcc = '1101'; const closed = new Set();
 
@@ -8810,7 +8818,51 @@ window.addEventListener('DOMContentLoaded', () => {
   const title = s => `<div class="text-center mb-3"><div class="font-extrabold text-sm text-slate-900">${esc(appData.settings.labName)}</div><div class="font-bold text-xs text-dental-700">${s}</div><div class="text-[10px] text-slate-500">${rangeTxt()}</div></div>`;
   const rangeTxt = () => { const r = rng(); return (r.f ? 'من ' + r.f : 'من البداية') + ' — ' + (r.t ? 'إلى ' + r.t : 'حتى اليوم') + ' | العملة: ' + appData.settings.currency; };
 
+  const zero = () => !!(appData.settings.acc || {}).zero;
   const V = {
+    aging(L) {
+      const a = appData, now = new Date($('acc-to').value || localToday()), B = [0, 0, 0, 0]; let rows = '';
+      (a.doctors || []).forEach(d => {
+        const ch = [], ob = +d.openingBalance || 0; let cr = ob < 0 ? -ob : 0; if (ob > 0) ch.push({ dt: '0000-00-00', v: ob });
+        (a.cases || []).filter(c => c.doctorId === d.id).forEach(c => ch.push({ dt: c.date || '', v: +c.total || 0 }));
+        (a.transactions || []).forEach(t => {
+          if (t.type === 'doctor_payment' && t.partyId === d.id) cr += +t.amount || 0;
+          if (t.type === 'double_entry') { if (t.creditAcc === 'doctor:' + d.id) cr += +t.amount || 0; if (t.debitAcc === 'doctor:' + d.id) ch.push({ dt: t.date || '', v: +t.amount || 0 }); }
+        });
+        ch.sort((x, y) => x.dt.localeCompare(y.dt));
+        const b = [0, 0, 0, 0];
+        ch.forEach(c => { let v = c.v; const u = Math.min(v, cr); cr -= u; v -= u; if (v <= 0) return; const days = c.dt === '0000-00-00' ? 999 : Math.floor((now - new Date(c.dt)) / 864e5); b[days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3] += v; });
+        const tot = b[0] + b[1] + b[2] + b[3]; if (tot <= 0) return; b.forEach((x, i) => B[i] += x);
+        rows += row([esc(d.name), fm(b[0]), fm(b[1]), fm(b[2]), `<span class="${b[3] ? 'text-rose-600' : ''}">${fm(b[3])}</span>`, fm(tot), `<button onclick="accWa('${d.id}',${tot})" class="no-print bg-emerald-600 text-white rounded-lg px-1.5 py-0.5">واتساب</button>`]);
+      });
+      rows += row(['الإجمالي', ...B.map(fm), fm(B[0] + B[1] + B[2] + B[3]), ''], 'bg-slate-100 font-extrabold');
+      return title('أعمار ديون الأطباء') + tbl(['الطبيب', '0-30 يوم', '31-60', '61-90', 'أكثر من 90', 'الإجمالي', ''], rows) +
+        '<p class="text-[10px] text-slate-500 mt-2">تُسدَّد الدفعات من أقدم فاتورة (FIFO). زر «واتساب» يرسل تذكيراً جاهزاً برقم الطبيب المسجل.</p>';
+    },
+    analytics(L) {
+      const r = rng(), t = new Date(), ms = [];
+      for (let i = 5; i >= 0; i--) { const d = new Date(t.getFullYear(), t.getMonth() - i, 1); ms.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0')); }
+      const data = ms.map(m => ({ m, rv: net({ type: 'rev' }, agg(L, '4', m + '-01', m + '-31')), ex: net({ type: 'exp' }, agg(L, '5', m + '-01', m + '-31')) }));
+      const mx = Math.max(1, ...data.map(x => Math.max(x.rv, x.ex)));
+      const bar = (v, c) => `<div class="${c} rounded-t w-3" style="height:${Math.max(2, Math.max(0, v) / mx * 90)}px"></div>`;
+      let h = title('تحليل الأداء') + '<div class="flex items-end justify-around h-28 border-b border-slate-200">' + data.map(x => `<div class="flex items-end gap-0.5">${bar(x.rv, 'bg-emerald-500')}${bar(x.ex, 'bg-rose-400')}</div>`).join('') +
+        '</div><div class="flex justify-around text-[9px] text-slate-500 text-center">' + data.map(x => `<span>${x.m.slice(5)}<br><b class="${x.rv - x.ex >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fm(x.rv - x.ex)}</b></span>`).join('') +
+        '</div><div class="text-[10px] text-center mt-1"><span class="text-emerald-600">■ إيرادات</span> <span class="text-rose-500">■ مصروفات</span> — آخر 6 أشهر (الرقم = الربح)</div>';
+      const cs = (appData.cases || []).filter(c => (!r.f || c.date >= r.f) && (!r.t || c.date <= r.t));
+      const top = nf => { const m = {}; cs.forEach(c => { const k = nf(c) || '—'; m[k] = m[k] || { v: 0, n: 0, t: 0 }; m[k].v += +c.total || 0; m[k].n++; m[k].t += +c.teethCount || 0; }); return Object.entries(m).sort((x, y) => y[1].v - x[1].v).slice(0, 5); };
+      const tb = (lab, arr) => `<div class="font-bold text-xs mt-3 mb-1">${lab}</div>` + tbl(['الاسم', 'حالات', 'أسنان', 'المبلغ'], arr.map(([k, x]) => row([esc(k), x.n, x.t, fm(x.v)])).join(''));
+      return h + tb('أفضل 5 أطباء (حسب قيمة الحالات)', top(c => (appData.doctors.find(d => d.id === c.doctorId) || {}).name)) + tb('أكثر 5 أنواع تركيبات مبيعاً', top(c => c.prosthesisType));
+    },
+    budget(L) {
+      const r = rng(), t = localToday(), cm = r.f || r.t, f = cm ? r.f : t.slice(0, 7) + '-01', e = cm ? r.t : t; let rows = '', tb = 0, ta = 0;
+      leaves('exp').forEach(a => {
+        const act = net(a, agg(L, a.code, f, e)), bu = +a.budget || 0; if (!act && !bu && !zero()) return; tb += bu; ta += act; const p = bu ? Math.round(act / bu * 100) : 0;
+        rows += row([esc(a.name), `<input type="number" inputmode="decimal" value="${bu || ''}" placeholder="0" onchange="accBud('${a.code}',this.value)" class="no-print w-20 bg-slate-50 border border-slate-200 rounded-lg px-1 py-0.5 text-[11px]"><span class="hidden print-only">${fm(bu)}</span>`, fm(act), bu ? `<span class="${p > 100 ? 'text-rose-600' : p > 80 ? 'text-amber-600' : 'text-emerald-700'}">${p}%</span>` : '—']);
+      });
+      rows += row(['الإجمالي', fm(tb), fm(ta), tb ? Math.round(ta / tb * 100) + '%' : ''], 'bg-slate-100 font-extrabold');
+      return title('موازنة المصروفات التقديرية (شهرية)') + tbl(['الحساب', 'المخصص', 'الفعلي', 'النسبة'], rows) +
+        '<p class="text-[10px] text-slate-500 mt-2">اكتب المبلغ المخصص لكل مصروف؛ يصفرّ عند 80% ويحمرّ عند تجاوزه. الفعلي للفترة المحددة (الافتراضي: الشهر الحالي).</p>';
+    },
     tree(L) {
       const r = rng(), T = c => { const a = { type: get(c).type }; return net(a, agg(L, c, '', r.t)); };
       const as = T('1'), li = T('2'), rv = T('4'), ex = T('5'), eq = T('3') + rv - ex;
@@ -8850,7 +8902,7 @@ window.addEventListener('DOMContentLoaded', () => {
     tb(L) {
       const r = rng(); let td = 0, tc = 0, rows = '';
       leaves().forEach(a => {
-        const x = agg(L, a.code, '', r.t), b = x.dr - x.cr; if (!b && !x.dr) return;
+        const x = agg(L, a.code, '', r.t), b = x.dr - x.cr; if (!b && !x.dr && !zero()) return;
         rows += row([a.code, esc(a.name), b > 0 ? fm(b) : '', b < 0 ? fm(-b) : '']); if (b > 0) td += b; else tc -= b;
       });
       const ok = Math.abs(td - tc) < 0.01;
@@ -8861,7 +8913,7 @@ window.addEventListener('DOMContentLoaded', () => {
     is(L) {
       const r = rng(); let rows = '', sec = (t, lab) => {
         let s = 0; rows += row([`<b>${lab}</b>`, ''], 'bg-slate-50');
-        leaves(t).forEach(a => { const v = net(a, agg(L, a.code, r.f, r.t)); if (!v) return; s += v; rows += row([esc(a.name), fm(v)]); });
+        leaves(t).forEach(a => { const v = net(a, agg(L, a.code, r.f, r.t)); if (!v && !zero()) return; s += v; rows += row([esc(a.name), fm(v)]); });
         rows += row([`إجمالي ${lab}`, fm(s)], 'font-extrabold'); return s;
       };
       const rv = sec('rev', 'الإيرادات'), ex = sec('exp', 'المصروفات'), np = rv - ex;
@@ -8873,7 +8925,7 @@ window.addEventListener('DOMContentLoaded', () => {
       const r = rng(); let rows = '';
       const sec = (t, lab, extra = 0, exLab = '') => {
         let s = 0; rows += row([`<b>${lab}</b>`, ''], 'bg-slate-50');
-        leaves(t).forEach(a => { const v = net(a, agg(L, a.code, '', r.t)); if (!v) return; s += v; rows += row([esc(a.name), fm(v)]); });
+        leaves(t).forEach(a => { const v = net(a, agg(L, a.code, '', r.t)); if (!v && !zero()) return; s += v; rows += row([esc(a.name), fm(v)]); });
         if (exLab) { s += extra; rows += row([exLab, fm(extra)]); }
         rows += row([`إجمالي ${lab}`, fm(s)], 'font-extrabold'); return s;
       };
@@ -8888,6 +8940,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function render() {
     init();
+    const o = appData.settings.acc || {}; if ($('acc-o-zero')) { $('acc-o-zero').checked = !!o.zero; $('acc-o-dec').checked = !!o.dec; }
     document.querySelectorAll('.acc-pill').forEach(b => { const on = b.dataset.v === view; b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('text-dental-800', on); b.classList.toggle('text-slate-600', !on); });
     try { $('acc-printable').innerHTML = V[view](build()); } catch (e) { $('acc-printable').innerHTML = '<div class="text-rose-600 text-xs">تعذر عرض التقرير: ' + esc(e.message) + '</div>'; console.error(e); }
   }
@@ -8902,6 +8955,20 @@ window.addEventListener('DOMContentLoaded', () => {
   };
   window.accPrint = () => printElement('acc-printable');
   window.accPdf = () => exportReportPdf('acc-printable');
+
+  window.accBud = (c, v) => { const a = get(c); if (a) { a.budget = +v || 0; saveData(); render(); } };
+  window.accOpt = (k, v) => { appData.settings.acc = appData.settings.acc || {}; appData.settings.acc[k] = v; saveData(); render(); };
+  window.accWa = (id, amt) => {
+    const d = appData.doctors.find(x => x.id === id); if (!d) return;
+    const ph = String(d.phone || '').replace(/\D/g, ''); if (!ph) return showToast('لا يوجد رقم هاتف لهذا الطبيب', 'error');
+    const msg = `السلام عليكم ${d.name}،\nنذكّركم بأن الرصيد المستحق لدى ${appData.settings.labName} هو ${fm(amt)} ${appData.settings.currency}.\nشاكرين لكم حسن تعاونكم.`;
+    window.open('https://wa.me/' + ph + '?text=' + encodeURIComponent(msg), '_blank');
+  };
+  window.accCsv = () => {
+    const rows = [...$('acc-printable').querySelectorAll('tr')].map(tr => [...tr.children].map(td => '"' + (td.querySelector('input') ? td.querySelector('input').value : td.innerText).replace(/\s+/g, ' ').trim().replace(/"/g, '""') + '"').join(','));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'accounts_' + view + '_' + localToday() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  };
 
   /* نافذة إضافة/تعديل حساب */
   function modal() {
