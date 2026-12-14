@@ -1,5 +1,5 @@
 /* Service Worker - نظام المعمل. غيّر رقم VERSION عند كل تحديث للتطبيق ليحدّث الأجهزة. */
-const VERSION = 'lab-pwa-v14';
+const VERSION = 'lab-pwa-v15';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './icon-maskable-512.png', './apple-touch-icon.png', './favicon.svg', './tailwind.js'];
 const CDN_URLS = ['https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap'];
