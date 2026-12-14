@@ -5597,15 +5597,15 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const waSummary = [
         `*${appData.settings.labName}*`,
         `📑 *كشف حساب تفصيلي*`,
-        `الاسم: *${entity.name}*`,
+        `${isDoctor ? 'الاسم' : 'اسم الحساب'}: *${entity.name}*`,
         `التاريخ: ${new Date().toLocaleDateString('ar-YE')}`,
         `--------------------------`,
         isDoctor ? `🦷 *إجمالي عدد الأسنان: ${totalTeethCount} سن*` : null,
         opening !== 0 ? `الرصيد السابق: ${formatMoney(opening)}` : null,
-        `إجمالي الحركات / الحالات: ${formatMoney(totalDebit)}`,
-        `إجمالي المدفوعات: ${formatMoney(totalCredit)}`,
+        `${isDoctor ? 'إجمالي الحركات / الحالات' : 'إجمالي المستحق لكم'}: ${formatMoney(totalDebit)}`,
+        `${isDoctor ? 'إجمالي المدفوعات' : 'إجمالي ما تم سداده لكم'}: ${formatMoney(totalCredit)}`,
         `--------------------------`,
-        `💳 *الرصيد المتبقي الحالي: ${formatMoney(runningBalance)}*`
+        `💳 *${isDoctor ? 'الرصيد المتبقي الحالي' : 'المتبقي لكم'}: ${formatMoney(runningBalance)}*`
       ].filter(Boolean).join('\n');
 
       const cleanPhone = czCleanPhone(entity.phone);
@@ -5620,7 +5620,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
               ${getStatementLogoHtml()}
               <div>
                 <h3 class="font-extrabold text-sm text-slate-900">${appData.settings.labName}</h3>${getStatementContactHtml()}
-                <p class="text-xs text-dental-700 font-bold mt-0.5">كشف حساب: ${entity.name}</p>
+                <p class="text-xs text-dental-700 font-bold mt-0.5">كشف حساب${isDoctor ? ':' : ' /'} ${entity.name}</p>
                 ${entity.extra ? `<p class="text-[11px] text-slate-500">${entity.extra}</p>` : ''}
               </div>
             </div>
@@ -6399,7 +6399,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const lbl = `الفترة: ${f ? 'من ' + f : ''} ${t ? 'إلى ' + t : ''}`.trim();
       let html = pr.innerHTML;
       if(f || t) html = html.replace('جميع الأشهر (إجمالي شامل)', esc(lbl)).replace('رصيد افتتاحي سابق', f ? 'رصيد مرحّل قبل الفترة' : 'رصيد افتتاحي سابق');
-      if(c.titleText && isEnt) html = html.replace('كشف حساب:', esc(c.titleText) + ':');
+      if(c.titleText && cat === 'doctor') html = html.replace('كشف حساب:', esc(c.titleText) + ':');
       if(html !== pr.innerHTML) pr.innerHTML = html;
       const key = {monthly_cases_teeth:'cases', monthly_income:'income', monthly_expenses:'expenses'}[cat] || (isEnt ? cat : null);
       window._czTot = key ? czTotCollect(cont) : null; if(key) cont.querySelectorAll('table').forEach(tb => czColsTable(tb, key));
@@ -6423,10 +6423,11 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           else if(css) img.setAttribute('style', css);
         }
       }
+      const isCred = ['supplier','worker'].includes(cat);   // الموردون والعمال دائنون: نحن من نسدّدهم
       let h = '';
       if(c.sigOn) h += `<div style="display:flex;gap:24px;margin-top:28px;font-size:11px;font-weight:700;color:#475569"><div style="flex:1;text-align:center;border-top:1px solid #94a3b8;padding-top:4px">${esc(c.sig1)}</div><div style="flex:1;text-align:center;border-top:1px solid #94a3b8;padding-top:4px">${esc(c.sig2)}</div></div>`;
-      if(c.printFooter) h += `<div style="margin-top:12px;font-size:${c.footerSize}px;text-align:${c.footerAlign};white-space:pre-line;color:#475569;border-top:1px dashed #cbd5e1;padding-top:8px">${esc(c.printFooter)}</div>`;
-      if(h) pr.insertAdjacentHTML('beforeend', `<div class="stmt-footer">${h}</div>`);
+      if(c.printFooter && !isCred) h += `<div style="margin-top:12px;font-size:${c.footerSize}px;text-align:${c.footerAlign};white-space:pre-line;color:#475569;border-top:1px dashed #cbd5e1;padding-top:8px">${esc(c.printFooter)}</div>`;
+      if(h || isCred) pr.insertAdjacentHTML('beforeend', `<div class="stmt-footer">${h}</div>`);   // حاوية فارغة تمنع مسارات الطباعة من إضافة التذييل تلقائياً
     }
   </script>
 
@@ -6796,7 +6797,7 @@ function dsgPost(){
   const blocks = {head, noteTop: note(d.topNote), boxes: grid, table: wrap,
     totTop: tots.filter(t => t.pos === 'top').length ? mkDiv(box(tots.filter(t => t.pos === 'top'))) : null,
     totBot: tots.filter(t => t.pos === 'bottom' || (t.pos === 'row' && !vis.includes(t.src))).length ? mkDiv(box(tots.filter(t => t.pos === 'bottom' || (t.pos === 'row' && !vis.includes(t.src))))) : null,
-    noteBot: note(d.botNote)};
+    noteBot: note(['supplier','worker'].includes(cat) ? '' : d.botNote)};
   const foot = pr.querySelector(':scope > .stmt-footer');
   (d.order || DSG_DEF.order).forEach(k => { const b = blocks[k]; if(b) pr.insertBefore(b, foot); });
   if(d.wm) pr.insertAdjacentHTML('afterbegin', `<div style="position:absolute;left:0;right:0;top:38%;text-align:center;transform:rotate(-24deg);font-size:64px;font-weight:900;opacity:${(d.wmOp || 8) / 100};pointer-events:none;white-space:nowrap">${esc(d.wm)}</div>`);
