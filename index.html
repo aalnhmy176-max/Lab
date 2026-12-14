@@ -8783,7 +8783,11 @@ window.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- تحميل Firebase ---------- */
   async function loadSdk() {
-    const [a, b, c] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+    // مهلة 12 ثانية: إن كانت خدمات Google محجوبة أو بطيئة لا يبقى التطبيق معلّقاً على «جارٍ الاتصال»
+    const [a, b, c] = await Promise.race([
+      Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('sdk-timeout')), 12000))
+    ]);
     S.A = a; S.Au = b; S.F = c;
     S.app = a.initializeApp(FBC);
     S.auth = b.getAuth(S.app);
@@ -8802,7 +8806,7 @@ window.addEventListener('DOMContentLoaded', () => {
     catch (e) {
       console.warn('SDK', e);
       if (cached) { setStatus('err', 'بدون اتصال — عرض آخر نسخة'); return; }
-      showOv('error', 'تعذر الاتصال', 'تحقق من الإنترنت ثم أعد المحاولة');
+      showOv('error', 'تعذر الاتصال', 'تعذر الوصول إلى خدمة المزامنة (Google). قد تكون محجوبة أو بطيئة على شبكتك. جرّب شبكة أخرى أو شغّل VPN مرة واحدة فقط لتسجيل الدخول على هذا الجهاز، وبعدها يعمل التطبيق بدونه ثم اضغط «إعادة المحاولة».');
       return;
     }
     S.Au.onAuthStateChanged(S.auth, onAuth);
