@@ -1,5 +1,5 @@
 /* Service Worker - نظام المعمل. غيّر رقم VERSION عند كل تحديث للتطبيق ليحدّث الأجهزة. */
-const VERSION = 'lab-pwa-v16';
+const VERSION = 'lab-pwa-v17';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   './icon-maskable-512.png', './apple-touch-icon.png', './favicon.svg', './tailwind.js'];
 const CDN_URLS = ['https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap'];
@@ -12,7 +12,8 @@ self.addEventListener('install', event => {
     await cache.addAll(CORE);
     // مكتبات الواجهة: محاولة تخزين مسبق دون إفشال التثبيت إن كانت الشبكة ضعيفة
     await Promise.allSettled(CDN_URLS.map(async u => {
-      const res = await fetch(new Request(u, { mode: 'no-cors' }));
+      const ac = new AbortController(); setTimeout(() => ac.abort(), 5000);
+      const res = await fetch(new Request(u, { mode: 'no-cors' }), { signal: ac.signal });
       await cache.put(u, res);
     }));
     await self.skipWaiting();
