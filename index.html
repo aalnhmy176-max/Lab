@@ -9058,33 +9058,53 @@ window.addEventListener('DOMContentLoaded', () => {
   const dflt = (p, d) => p || d;
   const MONTH = () => period('هذا الشهر');
 
+  const pd = x => { const a = x.split('-'); return new Date(+a[0], +a[1] - 1, +a[2]); };
+  const prevP = p => { if (!p.f || !p.t) return null; const a = pd(p.f), b = pd(p.t), n = Math.round((b - a) / 864e5) + 1, t = new Date(a.getFullYear(), a.getMonth(), a.getDate() - 1), f = new Date(t.getFullYear(), t.getMonth(), t.getDate() - n + 1); return { f: iso(f), t: iso(t), l: 'الفترة السابقة' }; };
+  const cmp = (c, pv, good) => {
+    if (!pv) return ''; if (!pv.v) return '';
+    const d = (c - pv.v) / Math.abs(pv.v) * 100; if (Math.abs(d) < 1) return '<br>≈ مثل الفترة السابقة تقريباً.';
+    const up = d > 0, ok = good ? up : !up;
+    return `<br>${ok ? '✅' : '⚠️'} ${up ? 'أعلى' : 'أقل'} بنسبة <b>${Math.abs(d).toFixed(0)}%</b> عن الفترة السابقة (${fm(pv.v)}).`;
+  };
+  const chipsOf = a => { ctx.sug = a; };
   function partyAns(k, p, qn, per) {
-    ctx.party = { k, p };
-    const lines = [];
+    ctx.party = { k, p }; const nm_ = esc(p.name);
     if (/(^| )(اخر|اخير|حركات|حركه|كشف|تفاصيل|سندات|عمليات)( |$)/.test(qn)) {
       const rows = [];
-      (appData.transactions || []).forEach(t => { if (t.partyId === p.id || (t.type === 'double_entry' && (t.debitAcc === k + ':' + p.id || t.creditAcc === k + ':' + p.id))) rows.push({ d: t.date, l: TL[t.type] || 'قيد', v: t.amount, n: t.note }); });
+      (appData.transactions || []).forEach(t => { if (t.partyId === p.id || (t.type === 'double_entry' && (t.debitAcc === k + ':' + p.id || t.creditAcc === k + ':' + p.id))) rows.push({ d: t.date, l: TL[t.type] || 'قيد', v: t.amount }); });
       if (k === 'doctor') (appData.cases || []).filter(c => c.doctorId === p.id).forEach(c => rows.push({ d: c.date, l: 'حالة ' + (c.patientName || ''), v: c.total }));
-      rows.sort((a, b) => (b.d || '').localeCompare(a.d || ''));
-      return `🧾 <b>آخر حركات ${esc(p.name)}</b><br>` + (rows.slice(0, 6).map(r => `• ${r.d || ''} — ${r.l}: ${M(r.v)}`).join('<br>') || 'لا توجد حركات.');
+      rows.sort((a, b) => (b.d || '').localeCompare(a.d || '')); chipsOf(['رصيد ' + p.name]);
+      return rows.length ? `🧾 هذه آخر حركات <b>${nm_}</b>:<br>` + rows.slice(0, 6).map(r => `• ${r.d || ''} — ${r.l}: ${M(r.v)}`).join('<br>') : `لا توجد حركات مسجّلة على حساب ${nm_} بعد.`;
     }
     if (k === 'doctor' && /حاله|حالات|اسنان|عمل|شغل|تركيب/.test(qn)) {
-      const f = per || { f: '', t: '', l: 'كل الفترات' }, cs = (appData.cases || []).filter(c => c.doctorId === p.id && inR(c.date || '', f));
-      return `🦷 <b>${esc(p.name)} — ${f.l}</b><br>عدد الحالات: <b>${cs.length}</b> | الأسنان: <b>${cs.reduce((s, c) => s + (+c.teethCount || 0), 0)}</b><br>القيمة: ${M(cs.reduce((s, c) => s + (+c.total || 0), 0))}`;
+      const f = per || { f: '', t: '', l: 'كل الفترات' }, cs = (appData.cases || []).filter(c => c.doctorId === p.id && inR(c.date || '', f)); chipsOf(['رصيد ' + p.name, 'آخر حركات ' + p.name]);
+      return cs.length ? `🦷 أرسل لنا <b>${nm_}</b> في ${f.l} عدد <b>${cs.length}</b> حالة (${cs.reduce((s, c) => s + (+c.teethCount || 0), 0)} سن) بقيمة ${M(cs.reduce((s, c) => s + (+c.total || 0), 0))}.` : `لا توجد حالات مسجّلة لـ ${nm_} في ${f.l} 📭`;
     }
     if (k === 'doctor') {
-      const b = getDoctorBalance(p.id), cs = (appData.cases || []).filter(c => c.doctorId === p.id).reduce((s, c) => s + (+c.total || 0), 0), pay = (appData.transactions || []).filter(t => t.type === 'doctor_payment' && t.partyId === p.id).reduce((s, t) => s + (+t.amount || 0), 0);
-      return `👨‍⚕️ <b>${esc(p.name)}</b><br>${b > 0 ? 'عليه مستحق للمعمل: ' + M(b) : b < 0 ? 'له رصيد دائن لدينا: ' + M(-b) : 'الحساب مسدّد (صفر)'}<br><span class="text-slate-500">إجمالي الحالات ${fm(cs)} | المدفوع ${fm(pay)}</span>`;
+      const b = getDoctorBalance(p.id), cs = (appData.cases || []).filter(c => c.doctorId === p.id).reduce((s, c) => s + (+c.total || 0), 0), pays = (appData.transactions || []).filter(t => t.type === 'doctor_payment' && t.partyId === p.id).sort((x, y) => (y.date || '').localeCompare(x.date || '')), pay = pays.reduce((s, t) => s + (+t.amount || 0), 0);
+      chipsOf(['آخر حركات ' + p.name, 'كم حالة ' + p.name]);
+      let h = b > 0 ? `👨‍⚕️ حساب <b>${nm_}</b>: يتبقى للمعمل ${M(b)}.` : b < 0 ? `👨‍⚕️ حساب <b>${nm_}</b>: دفع مقدّماً ${M(-b)} (رصيد لصالحه).` : `👨‍⚕️ حساب <b>${nm_}</b> مسدّد بالكامل ✅`;
+      if (cs) h += `<br>إجمالي حالاته ${fm(cs)} وسدّد منها ${fm(pay)} (${Math.min(100, pay / cs * 100).toFixed(0)}%).`;
+      if (pays[0]) h += `<br>آخر دفعة: ${M(pays[0].amount)} بتاريخ ${pays[0].date}.`; else if (b > 0) h += '<br>لم يسدّد أي دفعة حتى الآن.';
+      if (b > 0) h += `<br><button class="ask-chip" onclick="accWa('${p.id}',${b})">📲 إرسال تذكير واتساب</button>`;
+      return h;
     }
-    if (k === 'supplier') { const b = getSupplierBalance(p.id); return `🏭 <b>${esc(p.name)}</b><br>${b > 0 ? 'علينا له: ' + M(b) : b < 0 ? 'له عندنا دفعة مقدّمة: ' + M(-b) : 'الحساب مسدّد (صفر)'}`; }
-    const b = getWorkerBalance(p.id); return `🛠️ <b>${esc(p.name)}</b><br>${b > 0 ? 'مستحق له: ' + M(b) : b < 0 ? 'عليه سلف: ' + M(-b) : 'الحساب مسدّد (صفر)'}`;
+    if (k === 'supplier') { const b = getSupplierBalance(p.id); chipsOf(['آخر حركات ' + p.name, 'كم علينا للموردين']); return b > 0 ? `🏭 المستحق علينا للمورد <b>${nm_}</b>: ${M(b)}.` : b < 0 ? `🏭 لدى <b>${nm_}</b> دفعة مقدّمة منا بقيمة ${M(-b)}.` : `🏭 حساب <b>${nm_}</b> مسدّد بالكامل ✅`; }
+    const b = getWorkerBalance(p.id); chipsOf(['آخر حركات ' + p.name]);
+    return b > 0 ? `🛠️ المستحق لـ <b>${nm_}</b> علينا: ${M(b)}.` : b < 0 ? `🛠️ على <b>${nm_}</b> سلف بقيمة ${M(-b)}.` : `🛠️ حساب <b>${nm_}</b> مسدّد بالكامل ✅`;
   }
-  const list = (arr, ttl) => { const t = arr.reduce((s, x) => s + x[1], 0); return arr.length ? `${ttl}<br>` + arr.slice(0, 8).map((x, i) => `${i + 1}. ${esc(x[0])} — ${M(x[1])}`).join('<br>') + `<br><b>الإجمالي:</b> ${M(t)} (${arr.length})` : 'لا يوجد أحد ✓'; };
+  const list = (arr, ttl) => {
+    const t = arr.reduce((s, x) => s + x[1], 0); if (!arr.length) return 'لا يوجد أحد، كل الحسابات مسدّدة ✅';
+    chipsOf(['رصيد ' + arr[0][0]]);
+    return `${ttl}<br>العدد ${arr.length}، والإجمالي ${M(t)}:<br>` + arr.slice(0, 8).map((x, i) => `${i + 1}. ${esc(x[0])} — ${M(x[1])} (${(x[1] / t * 100).toFixed(0)}%)`).join('<br>') + `<br>💡 أكبر رصيد عند <b>${esc(arr[0][0])}</b>.<br><button class="ask-chip" onclick="accGo('aging')">عرض تقرير أعمار الديون</button>`;
+  };
+  window.accGo = v => { closeModal('ask-modal'); switchTab('accounting'); accView(v); };
 
   function answer(q) {
-    init();
+    init(); ctx.sug = [];
     const qn = nz(q); if (!qn) return '';
-    if (/^(مرحبا|اهلا|السلام|هلا|صباح|مساء|هاي)/.test(qn) && qn.split(' ').length < 4) return 'أهلاً بك 👋 اسألني عن: رصيد طبيب/مورد/عامل، الصندوق، الأرباح، المصروفات، الحالات، أو من عليه ديون.';
+    if (/شكرا|يعطيك العافيه|مشكور|تسلم|جزاك/.test(qn)) return 'العفو، أنا في خدمتك دائماً 🌹';
+    if (/^(مرحبا|اهلا|السلام|هلا|صباح|مساء|هاي)/.test(qn) && qn.split(' ').length < 4) { chipsOf(['كم في الصندوق', 'كم ربحنا هذا الشهر', 'من عليه ديون']); return (new Date().getHours() < 12 ? 'صباح النور ☀️' : 'مساء النور 🌙') + ' كيف أخدمك؟ اسألني عن الأرصدة أو الأرباح أو المصروفات أو الحالات.'; }
     if (/مساعده|ايش تعرف|وش تعرف|ماذا تفهم|اوامر|help|كيف استخدمك/.test(qn)) return 'أفهم صيغاً مثل:<br>• رصيد د. طارق / كم عليه / كم له<br>• آخر دفعات سارة<br>• كم في الصندوق / صندوق المالك<br>• كم ربحنا هذا الشهر / الشهر الماضي / مارس / آخر 30 يوم<br>• مصروفات الكهرباء / إجمالي المصروفات<br>• كم حالة / كم سن هذا الأسبوع<br>• من عليه ديون؟ / كم علينا للموردين؟<br>• أفضل الأطباء / أكثر نوع مبيعاً';
     let per = period(qn), ps = findParty(qn);
     const wantsList = /(^| )(مين|من|كل|قايمه|قائمه|اسماء)( |$)/.test(qn) && /ديون|مديون|متاخر|مدينين|عليهم|علينا/.test(qn);
@@ -9093,34 +9113,47 @@ window.addEventListener('DOMContentLoaded', () => {
     if (ps.length === 1) return partyAns(ps[0].k, ps[0].p, qn, per);
     const L = build(), run = {};
     const rvx = p => net({ type: 'rev' }, agg(L, '4', p.f, p.t)), exx = p => net({ type: 'exp' }, agg(L, '5', p.f, p.t));
-    run.profit = p => { const r = rvx(p), e = exx(p), n = r - e; return `📊 <b>الأرباح — ${p.l}</b><br>الإيرادات: ${M(r)}<br>المصروفات: ${M(e)}<br>${n >= 0 ? '✅ صافي الربح' : '⚠️ صافي الخسارة'}: ${M(Math.abs(n))}${r ? ' (هامش ' + (n / r * 100).toFixed(1) + '%)' : ''}`; };
-    run.income = p => { const col = (appData.transactions || []).filter(t => (t.type === 'doctor_payment' || t.type === 'income') && inR(t.date || '', p)).reduce((s, t) => s + (+t.amount || 0), 0); return `💰 <b>الإيرادات — ${p.l}</b><br>قيمة الأعمال المنجزة: ${M(rvx(p))}<br>المقبوض فعلياً: ${M(col)}`; };
+    const S = chipsOf;
+    run.profit = p => {
+      const r = rvx(p), e = exx(p), n = r - e, pp = prevP(p); S(['مصروفات ' + p.l, 'ايرادات ' + p.l, 'كم حالة ' + p.l]);
+      if (!r && !e) return `لا توجد حركات مسجّلة في ${p.l} 📭`;
+      return `${n > 0 ? '✅ ربحنا في' : n < 0 ? '⚠️ سجّلنا خسارة في' : '⚖️ تعادلنا في'} <b>${p.l}</b><br>الإيرادات ${M(r)} والمصروفات ${M(e)}، فصافي ${n >= 0 ? 'الربح' : 'الخسارة'} <b>${fm(Math.abs(n))}</b> ${esc(cu())}${r ? ' (هامش ' + (n / r * 100).toFixed(0) + '%)' : ''}.` + cmp(n, pp && { v: rvx(pp) - exx(pp) }, 1);
+    };
+    run.income = p => {
+      const r = rvx(p), pp = prevP(p), col = (appData.transactions || []).filter(t => (t.type === 'doctor_payment' || t.type === 'income') && inR(t.date || '', p)).reduce((s, t) => s + (+t.amount || 0), 0);
+      S(['ربح ' + p.l, 'من عليه ديون', 'كم حالة ' + p.l]); if (!r && !col) return `لا توجد إيرادات مسجّلة في ${p.l} 📭`;
+      return `💰 في <b>${p.l}</b> أنجزنا أعمالاً بقيمة ${M(r)}، وقبضنا فعلياً ${M(col)}.` + (r > col ? `<br>المتبقي تحصيله من أعمال الفترة تقريباً: ${M(r - col)}.` : '') + cmp(r, pp && { v: rvx(pp) }, 1);
+    };
     run.exp = p => {
-      const cat = leaves('exp').filter(a => toksG(a.name).some(n => hit([].concat(...qtoks(qn)), n)));
-      if (cat.length) return `🧮 <b>${cat.map(a => esc(a.name)).join(' + ')} — ${p.l}</b><br>${M(cat.reduce((s, a) => s + net(a, agg(L, a.code, p.f, p.t)), 0))}`;
-      const rows = leaves('exp').map(a => [a.name, net(a, agg(L, a.code, p.f, p.t))]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
-      return `🧮 <b>المصروفات — ${p.l}</b><br>الإجمالي: ${M(exx(p))}` + (rows.length ? '<br>' + rows.slice(0, 5).map(x => `• ${esc(x[0])}: ${fm(x[1])}`).join('<br>') : '');
+      const qq = [].concat(...qtoks(qn)), cat = leaves('exp').filter(a => toksG(a.name).some(n => hit(qq, n))), pp = prevP(p);
+      if (cat.length) { const f = x => cat.reduce((s, a) => s + net(a, agg(L, a.code, x.f, x.t)), 0), v = f(p); S(['اجمالي المصروفات ' + p.l, 'ربح ' + p.l]); return `🧾 صرفنا على <b>${cat.map(a => esc(a.name)).join(' و')}</b> في ${p.l}: ${M(v)}.` + cmp(v, pp && { v: f(pp) }, 0); }
+      const e = exx(p), rows = leaves('exp').map(a => [a.name, net(a, agg(L, a.code, p.f, p.t))]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+      S(['ربح ' + p.l].concat(rows.slice(0, 2).map(x => 'مصروفات ' + x[0] + ' ' + p.l))); if (!e) return `لا توجد مصروفات مسجّلة في ${p.l} 📭`;
+      return `🧾 مصروفات <b>${p.l}</b> بلغت ${M(e)}.<br>أكبرها: ` + rows.slice(0, 3).map(x => `${esc(x[0])} (${fm(x[1])} — ${(x[1] / e * 100).toFixed(0)}%)`).join('، ') + '.' + cmp(e, pp && { v: exx(pp) }, 0);
     };
     run.cases = p => {
-      let cs = (appData.cases || []).filter(c => inR(c.date || '', p)), tag = '';
-      const it = [...new Set(cs.map(c => c.prosthesisType).filter(Boolean))].filter(t => toksX(t).some(n => hit([].concat(...qtoks(qn)), n)));
-      if (it.length) { cs = cs.filter(c => it.includes(c.prosthesisType)); tag = ' — ' + esc(it.join('، ')); }
-      return `🦷 <b>الحالات — ${p.l}${tag}</b><br>عدد الحالات: <b>${cs.length}</b> | الأسنان: <b>${cs.reduce((s, c) => s + (+c.teethCount || 0), 0)}</b><br>القيمة: ${M(cs.reduce((s, c) => s + (+c.total || 0), 0))}`;
+      const all = appData.cases || [], it = [...new Set(all.map(c => c.prosthesisType).filter(Boolean))].filter(t => toksX(t).some(n => hit([].concat(...qtoks(qn)), n)));
+      const cset = x => all.filter(c => inR(c.date || '', x) && (!it.length || it.includes(c.prosthesisType))), sm = (cs, k) => cs.reduce((s, c) => s + (+c[k] || 0), 0);
+      const cs = cset(p), pp = prevP(p), tag = it.length ? ' من نوع ' + esc(it.join('، ')) : ''; S(['ربح ' + p.l, 'افضل الاطباء ' + p.l]);
+      if (!cs.length) return `لا توجد حالات${tag} مسجّلة في ${p.l} 📭`;
+      return `🦷 في <b>${p.l}</b> استلمنا <b>${cs.length}</b> حالة${tag} (${sm(cs, 'teethCount')} سن) بقيمة ${M(sm(cs, 'total'))}.` + cmp(sm(cs, 'total'), pp && { v: sm(cset(pp), 'total') }, 1);
     };
     run.top = p => {
       const byT = /نوع|تركيب|صنف|اصناف|مبيعا/.test(qn) && !/طبيب|دكتور|اطباء|عميل/.test(qn), m = {};
       (appData.cases || []).filter(c => inR(c.date || '', p)).forEach(c => { const k = byT ? c.prosthesisType : pnm('doctor', c.doctorId); if (k) m[k] = (m[k] || 0) + (+c.total || 0); });
-      return list(Object.entries(m).sort((a, b) => b[1] - a[1]), `🏆 <b>${byT ? 'أكثر الأنواع' : 'أفضل الأطباء'} — ${p.l}</b>`);
+      const arr = Object.entries(m).sort((a, b) => b[1] - a[1]), tot = arr.reduce((s, x) => s + x[1], 0); if (!arr.length) return `لا توجد بيانات في ${p.l} 📭`;
+      S([(byT ? 'كم حالة ' : 'رصيد ') + arr[0][0]]);
+      return `🏆 <b>${byT ? 'أكثر الأنواع مبيعاً' : 'أفضل الأطباء'}</b> (${p.l}):<br>` + arr.slice(0, 5).map((x, i) => `${['🥇', '🥈', '🥉', '4️⃣', '5️⃣'][i]} ${esc(x[0])} — ${M(x[1])} (${(x[1] / tot * 100).toFixed(0)}%)`).join('<br>');
     };
     const doRun = (fn, d) => { ctx.fn = fn; ctx.dflt = d; return run[fn](per || d || MONTH()); };
     if (/مورد/.test(qn) && /(علينا|ديون|دين|مستحق|رصيد|كم|مين|من)/.test(qn)) return list(appData.suppliers.map(s => [s.name, getSupplierBalance(s.id)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), '🏭 <b>مستحقات الموردين علينا</b>');
     if (/عمال|عامل|فنيين|رواتب/.test(qn) && /(مستحق|علينا|رصيد|كم|رواتب|مين)/.test(qn)) return list(appData.workers.map(w => [w.name, getWorkerBalance(w.id)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), '🛠️ <b>مستحقات العمال علينا</b>');
     if (/(^| )(دين|ديون|مديون\S*|مدينين|متاخر\S*|ذمم|مديونيات)( |$)|عليهم|مين عليه|من عليه/.test(qn)) return list(appData.doctors.map(d => [d.name, getDoctorBalance(d.id)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]), '📌 <b>الأطباء المدينون للمعمل</b>');
-    if (/صندوق|كاش|نقد|خزن|سيوله|فلوس|سيوله/.test(qn)) {
+    if (/صندوق|كاش|نقد|خزن|سيوله|فلوس/.test(qn)) {
       const a = getVaultStats('main'), o = getVaultStats('owner');
-      if (/مالك|صاحب/.test(qn)) return `🔐 صندوق المالك: ${M(o.balance)}<br><span class="text-slate-500">وارد ${fm(o.totalIn)} | صادر ${fm(o.totalOut)}</span>`;
-      if (/(^| )(الكل|الصندوقين|كل الصناديق|اجمالي)( |$)/.test(qn)) return `💵 الصندوق العام: ${M(a.balance)}<br>صندوق المالك: ${M(o.balance)}<br><b>الإجمالي:</b> ${M(a.balance + o.balance)}`;
-      return `💵 رصيد الصندوق العام: ${M(a.balance)}<br><span class="text-slate-500">وارد ${fm(a.totalIn)} | صادر ${fm(a.totalOut)}</span>`;
+      if (/مالك|صاحب/.test(qn)) { chipsOf(['كم في الصندوق']); return `🔐 في صندوق المالك الآن ${M(o.balance)}.<br><span class="text-slate-500">دخل إليه ${fm(o.totalIn)} وخرج منه ${fm(o.totalOut)}.</span>`; }
+      if (/(^| )(الكل|الصندوقين|كل الصناديق|اجمالي)( |$)/.test(qn)) return `💵 الصندوق العام ${M(a.balance)}، وصندوق المالك ${M(o.balance)}.<br>المجموع: ${M(a.balance + o.balance)}.`;
+      chipsOf(['صندوق المالك', 'كم ربحنا هذا الشهر']); return `💵 في الصندوق العام الآن ${M(a.balance)}.<br><span class="text-slate-500">دخل إليه ${fm(a.totalIn)} وخرج منه ${fm(a.totalOut)}.</span>`;
     }
     if (/ربح|ارباح|مكسب|كسبنا|صافي|خسار|خسرنا|نتيجه|الناتج/.test(qn)) return doRun('profit');
     if (/(اكثر|افضل|اعلي|اكبر|اعلى|ترتيب|اهم|توب)/.test(qn) && /طبيب|دكتور|اطباء|عميل|نوع|تركيب|صنف|اصناف|مبيعا/.test(qn)) return doRun('top', { f: '', t: '', l: 'كل الفترات' });
@@ -9130,7 +9163,8 @@ window.addEventListener('DOMContentLoaded', () => {
     const ac = coa().find(a => toks(a.name).some(n => hit([].concat(...qtoks(qn)), n)));
     if (ac) { const x = agg(L, ac.code, per ? per.f : '', per ? per.t : ''); return `📒 <b>${ac.code} — ${esc(ac.name)}</b> (${per ? per.l : 'كل الفترات'})<br>الرصيد: ${M(net(ac, x))}<br><span class="text-slate-500">مدين ${fm(x.dr)} | دائن ${fm(x.cr)}</span><br><button class="ask-chip" onclick="accLedgerFromAsk('${ac.code}')">فتح دفتر الأستاذ</button>`; }
     if (per && ctx.fn) return run[ctx.fn](per);
-    return 'لم أفهم سؤالك تماماً 🤔 جرّب مثلاً:<br>• «رصيد د. سارة»<br>• «كم ربحنا الشهر الماضي؟»<br>• «من عليه ديون؟»<br>اكتب «مساعدة» لمزيد من الأمثلة.';
+    chipsOf(['كم في الصندوق', 'كم ربحنا هذا الشهر', 'من عليه ديون', 'مساعدة']);
+    return 'ما فهمت سؤالك بالضبط 🙏 جرّب تصيغه بشكل آخر، مثل «رصيد د. سارة» أو «كم صرفنا الشهر الماضي». أو اختر من الاقتراحات:';
   }
   window.accLedgerFromAsk = c => { closeModal('ask-modal'); switchTab('accounting'); accLedger(c); };
 
@@ -9162,7 +9196,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const i = $('ask-in'), q = (t || i.value || '').trim(); if (!q) return; i.value = '';
     bub(esc(q), true);
     let a; try { a = answer(q); } catch (e) { console.error(e); a = 'حدث خطأ أثناء تحليل السؤال: ' + esc(e.message); }
-    setTimeout(() => bub(a), 150);
+    setTimeout(() => { bub(a); if (ctx.sug && ctx.sug.length) bub(ctx.sug.slice(0, 3).map(x => `<button class="ask-chip" onclick="askSend(${esc(JSON.stringify(x)).replace(/'/g, '&#39;')})">${esc(x)}</button>`).join(' ')); }, 150);
   };
   window.askMic = () => {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return showToast('الإدخال الصوتي غير مدعوم في هذا المتصفح', 'error');
