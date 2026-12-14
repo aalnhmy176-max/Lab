@@ -968,6 +968,9 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           <button onclick="openDoubleEntryModal()" class="col-span-2 bg-indigo-700 hover:bg-indigo-800 text-white p-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95">
             <i class="ph-bold ph-scales text-lg"></i> قيد يومية مزدوج (من حـ/ مدين إلى حـ/ دائن)
           </button>
+          <button onclick="switchTab('accounting')" class="col-span-2 bg-gradient-to-l from-dental-700 to-dental-500 text-white p-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-95">
+            <i class="ph-bold ph-tree-structure text-lg"></i> المحاسبة وشجرة الحسابات والتقارير المالية
+          </button>
         </div>
 
         <!-- تبديل بين سجل الحركات ودفتر اليومية العامة -->
@@ -1114,6 +1117,34 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         <details class="no-print bg-white border border-slate-200 rounded-2xl mb-3"><summary class="cursor-pointer select-none px-3 py-2.5 text-xs font-extrabold text-slate-800">✎ تغيير أسماء أي عبارة في كل التقارير</summary><div class="p-3 pt-1 space-y-2"><p class="text-[10px] font-bold text-slate-500">اكتب العبارة كما تظهر في التقرير ثم الاسم الجديد، فيُستبدل في كل الكشوف والتقارير.</p><div id="sd-box" class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5"></div>
           <div id="rn-list" class="space-y-1.5"></div><button type="button" onclick="rnAdd()" class="text-[11px] font-bold rounded-lg px-3 py-1.5 bg-teal-600 text-white">+ إضافة تغيير اسم</button></div></details>
         <div id="statement-container" class="bg-white rounded-3xl p-4 shadow-sm border border-slate-100"></div>
+      </section>
+
+
+      <!-- ==================== 7. تبويب المحاسبة (شجرة الحسابات والتقارير المالية) ==================== -->
+      <section id="tab-accounting" class="tab-section hidden space-y-3">
+        <div class="bg-white p-3.5 rounded-3xl shadow-sm border border-slate-100 space-y-2.5">
+          <div class="flex items-center justify-between"><h2 class="font-bold text-base text-slate-800 flex items-center gap-2"><i class="ph-fill ph-tree-structure text-dental-600 text-xl"></i> المحاسبة وشجرة الحسابات</h2><button onclick="switchTab('finance')" class="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 active:scale-95">رجوع للمالية</button></div>
+          <div class="grid grid-cols-5 gap-1 bg-slate-200/80 p-1 rounded-2xl text-[10px] font-bold">
+            <button class="acc-pill py-2 rounded-xl transition" data-v="tree" onclick="accView('tree')">الشجرة</button>
+            <button class="acc-pill py-2 rounded-xl transition" data-v="ledger" onclick="accView('ledger')">الأستاذ</button>
+            <button class="acc-pill py-2 rounded-xl transition" data-v="tb" onclick="accView('tb')">الميزان</button>
+            <button class="acc-pill py-2 rounded-xl transition" data-v="is" onclick="accView('is')">الدخل</button>
+            <button class="acc-pill py-2 rounded-xl transition" data-v="bs" onclick="accView('bs')">الميزانية</button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="block text-[10px] font-bold text-slate-500 mb-1">من تاريخ</label><input type="date" id="acc-from" onchange="accRender()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 text-xs"></div>
+            <div><label class="block text-[10px] font-bold text-slate-500 mb-1">إلى تاريخ</label><input type="date" id="acc-to" onchange="accRender()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-1.5 text-xs"></div>
+          </div>
+          <div class="flex gap-1.5 flex-wrap text-[11px] font-bold no-print">
+            <button onclick="accRange('all')" class="px-2.5 py-1 rounded-lg bg-slate-100">الكل</button>
+            <button onclick="accRange('month')" class="px-2.5 py-1 rounded-lg bg-slate-100">هذا الشهر</button>
+            <button onclick="accRange('year')" class="px-2.5 py-1 rounded-lg bg-slate-100">هذه السنة</button>
+            <button onclick="accPrint()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white mr-auto">طباعة</button>
+            <button onclick="accPdf()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white">PDF</button>
+          </div>
+        </div>
+        <div id="acc-printable" class="bg-white p-3.5 rounded-3xl shadow-sm border border-slate-100"></div>
+        <p class="text-[10px] text-slate-500 px-2">كل السندات والحالات والقيود (القديمة والجديدة) تُرحَّل تلقائياً إلى الأستاذ. يمكنك استخدام حسابات الشجرة في «قيد يومية مزدوج» من تبويب المالية.</p>
       </section>
 
     </main>
@@ -8686,5 +8717,243 @@ window.addEventListener('DOMContentLoaded', () => {
 })();
 </script>
 
+<script id="acc-module">
+/* ===== وحدة المحاسبة: شجرة الحسابات + دفتر الأستاذ + ميزان المراجعة + قائمة الدخل + الميزانية ===== */
+(function () {
+  if (window.__ACC) return; window.__ACC = 1;
+  const DEF = [
+    ['1','الأصول','asset',1],['11','النقدية','asset',1],['1101','الصندوق العام','asset'],['1102','صندوق المالك','asset'],
+    ['12','المدينون','asset',1],['1201','ذمم الأطباء (العملاء)','asset'],['13','المخزون','asset',1],['1301','مخزون خامات ومواد','asset'],
+    ['14','الأصول الثابتة','asset',1],['1401','معدات وأجهزة المعمل','asset'],
+    ['2','الخصوم','liab',1],['21','الدائنون','liab',1],['2101','الموردون','liab'],['2102','مستحقات العمال','liab'],['2103','قروض وذمم دائنة أخرى','liab'],
+    ['3','حقوق الملكية','equity',1],['31','رأس المال والجاري','equity',1],['3101','رأس مال المالك','equity'],['3102','مسحوبات المالك','equity'],
+    ['32','أرصدة أول المدة','equity',1],['3201','أرصدة افتتاحية','equity'],
+    ['4','الإيرادات','rev',1],['41','إيرادات النشاط','rev',1],['4101','إيرادات التركيبات','rev'],['4102','إيرادات متنوعة','rev'],
+    ['5','المصروفات','exp',1],['51','تكلفة المواد','exp',1],['5101','مشتريات خامات ومواد','exp'],
+    ['52','المصروفات التشغيلية','exp',1],['5201','أجور ورواتب ونسب العمال','exp'],['5202','مصروفات تشغيلية عامة','exp']
+  ];
+  const TN = { asset: 'أصول', liab: 'خصوم', equity: 'حقوق ملكية', rev: 'إيرادات', exp: 'مصروفات' };
+  const D = t => t === 'asset' || t === 'exp';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const fm = n => { n = Math.round((+n || 0) * 100) / 100; return (n < 0 ? '(' : '') + Math.abs(n).toLocaleString('en-US') + (n < 0 ? ')' : ''); };
+  const $ = id => document.getElementById(id);
+  let view = 'tree', ledAcc = '1101'; const closed = new Set();
+
+  const coa = () => appData.coa;
+  const get = c => coa().find(a => a.code === c);
+  const nm = c => { const a = get(c); return a ? a.name : c; };
+  const lvl = c => c.length === 1 ? 0 : c.length === 2 ? 1 : 2;
+  const net = (a, x) => D(a.type) ? x.dr - x.cr : x.cr - x.dr;
+
+  function init() {
+    let ch = false;
+    if (!Array.isArray(appData.coa) || !appData.coa.length) { appData.coa = DEF.map(d => ({ code: d[0], name: d[1], type: d[2], grp: !!d[3], sys: 1 })); ch = true; }
+    const names = new Set(coa().map(a => a.name));
+    (appData.transactions || []).forEach(t => {
+      if (t.type === 'expense' && t.category && !names.has(t.category)) { coa().push({ code: nextCode('52'), name: t.category, type: 'exp', grp: false }); names.add(t.category); ch = true; }
+    });
+    if (ch) saveData();
+  }
+  function nextCode(p) {
+    const n = p.length === 1 ? 2 : p.length + 2;
+    const ks = coa().filter(a => a.code.length === n && a.code.startsWith(p)).map(a => +a.code);
+    return String(ks.length ? Math.max(...ks) + 1 : +(p + (p.length === 1 ? '1' : '01')));
+  }
+  const catAcc = c => { const a = coa().find(x => x.type === 'exp' && !x.grp && x.name === c); return a ? a.code : '5202'; };
+  const mapAcc = a => {
+    if (!a) return '';
+    if (a.startsWith('coa:')) return a.slice(4);
+    const M = { 'vault:main': '1101', 'vault:owner': '1102', 'nominal:expense': '5202', 'nominal:wages': '5201', 'nominal:purchases': '5101', 'nominal:income': '4102' };
+    return M[a] || ({ doctor: '1201', supplier: '2101', worker: '2102' })[a.split(':')[0]] || '5202';
+  };
+
+  /* بناء دفتر اليومية العام (قيود مزدوجة متوازنة) من كل بيانات النظام الحالية */
+  function build() {
+    const a = appData, L = [];
+    const P = (date, ref, desc, dr, cr, amt) => { amt = Math.abs(+amt) || 0; if (amt && dr && cr) L.push({ date: date || '', ref, desc: String(desc).trim(), dr, cr, amt }); };
+    const pn = (list, id) => { const x = (list || []).find(z => z.id === id); return x ? x.name : ''; };
+    const O = '0000-00-00';
+    const ob = (arr, ctl, deb) => (arr || []).forEach(p => {
+      const v = +p.openingBalance || 0; if (!v) return;
+      const pos = v > 0, dr = (deb ? pos : !pos) ? ctl : '3201', cr = (deb ? pos : !pos) ? '3201' : ctl;
+      P(O, 'افتتاحي', 'رصيد افتتاحي — ' + p.name, dr, cr, v);
+    });
+    ob(a.doctors, '1201', 1); ob(a.suppliers, '2101', 0); ob(a.workers, '2102', 0);
+    (a.cases || []).forEach(c => P(c.date, 'حالة #' + (c.receiptNo || ''), (c.patientName || '') + ' — ' + pn(a.doctors, c.doctorId), '1201', '4101', c.total));
+    (a.transactions || []).forEach(t => {
+      const v = (t.vault || (t.type && t.type.startsWith('owner_') ? 'owner' : 'main')) === 'owner' ? '1102' : '1101';
+      const r = t.voucherNo ? 'سند ' + t.voucherNo : 'حركة', n = t.note || '', d = t.date;
+      switch (t.type) {
+        case 'doctor_payment': P(d, r, 'قبض من ' + pn(a.doctors, t.partyId) + ' ' + n, v, '1201', t.amount); break;
+        case 'supplier_purchase': P(d, r, 'شراء من ' + pn(a.suppliers, t.partyId) + ' ' + n, '5101', '2101', t.amount); break;
+        case 'supplier_payment': P(d, r, 'سداد لـ ' + pn(a.suppliers, t.partyId) + ' ' + n, '2101', v, t.amount); break;
+        case 'worker_wage': case 'worker_commission': P(d, r, 'استحقاق ' + pn(a.workers, t.partyId) + ' ' + n, '5201', '2102', t.amount); break;
+        case 'worker_payout': P(d, r, 'صرف لـ ' + pn(a.workers, t.partyId) + ' ' + n, '2102', v, t.amount); break;
+        case 'expense': P(d, r, (t.category || 'مصروف') + ' ' + n, catAcc(t.category), v, t.amount); break;
+        case 'income': P(d, r, 'إيراد ' + n, v, '4102', t.amount); break;
+        case 'owner_deposit': P(d, r, 'إيداع مالك ' + n, '1102', t.fromMainVault ? '1101' : '3101', t.amount); break;
+        case 'owner_withdraw': P(d, r, 'سحب مالك ' + n, t.toMainVault !== false ? '1101' : '3102', '1102', t.amount); break;
+        case 'double_entry': P(d, r, (t.debitLabel || '') + ' ← ' + (t.creditLabel || '') + ' ' + n, mapAcc(t.debitAcc), mapAcc(t.creditAcc), t.amount); break;
+      }
+    });
+    return L;
+  }
+  function agg(L, code, f, t) {
+    let dr = 0, cr = 0;
+    L.forEach(l => { if (f && l.date < f) return; if (t && l.date > t) return; if (l.dr.startsWith(code)) dr += l.amt; if (l.cr.startsWith(code)) cr += l.amt; });
+    return { dr, cr };
+  }
+  const leaves = type => coa().filter(a => !a.grp && (!type || a.type === type)).sort((x, y) => x.code.localeCompare(y.code));
+  const rng = () => ({ f: $('acc-from').value, t: $('acc-to').value });
+  const row = (c, cls = '') => `<tr class="${cls}">${c.map((x, i) => `<td class="px-1.5 py-1.5 ${i > 1 || c.length === 2 && i ? 'text-left font-bold' : ''}">${x}</td>`).join('')}</tr>`;
+  const tbl = (h, rows) => `<div class="overflow-x-auto"><table class="w-full text-[11px] border-collapse"><thead><tr class="bg-slate-100 text-slate-600">${h.map((x, i) => `<th class="px-1.5 py-1.5 ${i > 1 || h.length === 2 && i ? 'text-left' : 'text-right'}">${x}</th>`).join('')}</tr></thead><tbody class="divide-y divide-slate-100">${rows}</tbody></table></div>`;
+  const title = s => `<div class="text-center mb-3"><div class="font-extrabold text-sm text-slate-900">${esc(appData.settings.labName)}</div><div class="font-bold text-xs text-dental-700">${s}</div><div class="text-[10px] text-slate-500">${rangeTxt()}</div></div>`;
+  const rangeTxt = () => { const r = rng(); return (r.f ? 'من ' + r.f : 'من البداية') + ' — ' + (r.t ? 'إلى ' + r.t : 'حتى اليوم') + ' | العملة: ' + appData.settings.currency; };
+
+  const V = {
+    tree(L) {
+      const r = rng(), T = c => { const a = { type: get(c).type }; return net(a, agg(L, c, '', r.t)); };
+      const as = T('1'), li = T('2'), rv = T('4'), ex = T('5'), eq = T('3') + rv - ex;
+      const card = (l, v, c) => `<div class="rounded-2xl p-2.5 ${c}"><div class="text-[10px] font-bold opacity-80">${l}</div><div class="font-extrabold text-sm">${fm(v)}</div></div>`;
+      let h = `<div class="grid grid-cols-2 gap-2 mb-3">${card('إجمالي الأصول', as, 'bg-emerald-50 text-emerald-800')}${card('إجمالي الخصوم', li, 'bg-rose-50 text-rose-800')}${card('حقوق الملكية (شاملة الربح)', eq, 'bg-indigo-50 text-indigo-800')}${card('صافي الربح حتى الآن', rv - ex, rv - ex >= 0 ? 'bg-teal-50 text-teal-800' : 'bg-amber-50 text-amber-800')}</div>`;
+      h += `<div class="flex justify-between items-center mb-2 no-print"><b class="text-xs">شجرة الحسابات</b><button onclick="accEdit()" class="bg-dental-600 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl active:scale-95">+ حساب جديد</button></div><div class="divide-y divide-slate-100 text-xs">`;
+      let hide = null;
+      coa().slice().sort((x, y) => x.code.localeCompare(y.code)).forEach(a => {
+        if (hide && a.code.startsWith(hide) && a.code !== hide) return; hide = closed.has(a.code) ? a.code : null;
+        const b = net(a, agg(L, a.code, '', r.t)), used = L.some(l => l.dr === a.code || l.cr === a.code);
+        const del = (!a.sys && !used) ? `<button onclick="accDel('${a.code}')" class="text-rose-500 px-1 no-print">🗑</button>` : '';
+        h += `<div class="flex items-center gap-1.5 py-2 ${a.grp ? 'font-extrabold bg-slate-50' : ''}" style="padding-right:${lvl(a.code) * 16}px">
+          <span class="w-4 text-slate-400" ${a.grp ? `onclick="accToggle('${a.code}')"` : ''}>${a.grp ? (closed.has(a.code) ? '◂' : '▾') : '•'}</span>
+          <span class="text-[10px] text-slate-400 w-9 shrink-0">${a.code}</span>
+          <span class="flex-1 min-w-0 truncate" ${!a.grp ? `onclick="accLedger('${a.code}')"` : ''}>${esc(a.name)}</span>
+          <span class="${b < 0 ? 'text-rose-600' : 'text-slate-800'} font-bold">${fm(b)}</span>
+          <button onclick="accEdit('${a.code}')" class="text-slate-400 px-1 no-print">✎</button>${del}</div>`;
+      });
+      return h + '</div>';
+    },
+    ledger(L) {
+      const r = rng(), a = get(ledAcc) || get('1101');
+      const opts = coa().slice().sort((x, y) => x.code.localeCompare(y.code)).map(x => `<option value="${x.code}" ${x.code === a.code ? 'selected' : ''}>${x.code} — ${esc(x.name)}</option>`).join('');
+      const o0 = r.f ? agg(L, a.code, '', new Date(new Date(r.f).getTime() - 864e5).toISOString().slice(0, 10)) : { dr: 0, cr: 0 };
+      let run = net(a, o0), td = 0, tc = 0, rows = '';
+      if (r.f) rows += row(['', 'رصيد سابق', '', '', fm(run)], 'bg-amber-50');
+      L.map((l, i) => [l, i]).filter(([l]) => (l.dr.startsWith(a.code) || l.cr.startsWith(a.code)) && (!r.f || l.date >= r.f) && (!r.t || l.date <= r.t))
+        .sort((x, y) => (x[0].date + '').localeCompare(y[0].date + '') || x[1] - y[1]).forEach(([l]) => {
+          const d = l.dr.startsWith(a.code) ? l.amt : 0, c = l.cr.startsWith(a.code) ? l.amt : 0; td += d; tc += c;
+          run += D(a.type) ? d - c : c - d;
+          rows += row([l.date === '0000-00-00' ? '—' : l.date, `${esc(l.desc)}<div class="text-[9px] text-slate-400">${esc(l.ref)} | مقابل: ${esc(nm(l.dr.startsWith(a.code) ? l.cr : l.dr))}</div>`, d ? fm(d) : '', c ? fm(c) : '', fm(run)]);
+        });
+      rows += row(['', 'الإجمالي / الرصيد', fm(td), fm(tc), fm(run)], 'bg-slate-100 font-extrabold');
+      return `<select onchange="accLedger(this.value)" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-2 py-2 text-xs font-bold mb-2 no-print">${opts}</select>` + title('دفتر الأستاذ — ' + esc(a.name)) +
+        tbl(['التاريخ', 'البيان', 'مدين', 'دائن', 'الرصيد'], rows);
+    },
+    tb(L) {
+      const r = rng(); let td = 0, tc = 0, rows = '';
+      leaves().forEach(a => {
+        const x = agg(L, a.code, '', r.t), b = x.dr - x.cr; if (!b && !x.dr) return;
+        rows += row([a.code, esc(a.name), b > 0 ? fm(b) : '', b < 0 ? fm(-b) : '']); if (b > 0) td += b; else tc -= b;
+      });
+      const ok = Math.abs(td - tc) < 0.01;
+      rows += row(['', 'الإجمالي', fm(td), fm(tc)], 'bg-slate-100 font-extrabold');
+      return title('ميزان المراجعة') + tbl(['الرمز', 'الحساب', 'مدين', 'دائن'], rows) +
+        `<div class="mt-2 text-center text-xs font-bold ${ok ? 'text-emerald-700' : 'text-rose-700'}">${ok ? '✓ الميزان متوازن (المدين = الدائن)' : '⚠ فرق في الميزان: ' + fm(td - tc)}</div>`;
+    },
+    is(L) {
+      const r = rng(); let rows = '', sec = (t, lab) => {
+        let s = 0; rows += row([`<b>${lab}</b>`, ''], 'bg-slate-50');
+        leaves(t).forEach(a => { const v = net(a, agg(L, a.code, r.f, r.t)); if (!v) return; s += v; rows += row([esc(a.name), fm(v)]); });
+        rows += row([`إجمالي ${lab}`, fm(s)], 'font-extrabold'); return s;
+      };
+      const rv = sec('rev', 'الإيرادات'), ex = sec('exp', 'المصروفات'), np = rv - ex;
+      rows += row(['صافي الربح / (الخسارة)', fm(np)], `font-extrabold ${np >= 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`);
+      return title('قائمة الدخل (الأرباح والخسائر)') + tbl(['البند', 'المبلغ'], rows) +
+        `<div class="mt-2 text-center text-[11px] font-bold text-slate-600">هامش صافي الربح: ${rv ? (np / rv * 100).toFixed(1) : 0}%</div>`;
+    },
+    bs(L) {
+      const r = rng(); let rows = '';
+      const sec = (t, lab, extra = 0, exLab = '') => {
+        let s = 0; rows += row([`<b>${lab}</b>`, ''], 'bg-slate-50');
+        leaves(t).forEach(a => { const v = net(a, agg(L, a.code, '', r.t)); if (!v) return; s += v; rows += row([esc(a.name), fm(v)]); });
+        if (exLab) { s += extra; rows += row([exLab, fm(extra)]); }
+        rows += row([`إجمالي ${lab}`, fm(s)], 'font-extrabold'); return s;
+      };
+      const np = net({ type: 'rev' }, agg(L, '4', '', r.t)) - net({ type: 'exp' }, agg(L, '5', '', r.t));
+      const as = sec('asset', 'الأصول'), li = sec('liab', 'الخصوم'), eq = sec('equity', 'حقوق الملكية', np, 'صافي الأرباح المرحّلة');
+      const ok = Math.abs(as - li - eq) < 0.01;
+      rows += row(['الخصوم + حقوق الملكية', fm(li + eq)], 'font-extrabold bg-slate-100');
+      return title('الميزانية العمومية (المركز المالي)') + tbl(['البند', 'المبلغ'], rows) +
+        `<div class="mt-2 text-center text-xs font-bold ${ok ? 'text-emerald-700' : 'text-rose-700'}">${ok ? '✓ الأصول = الخصوم + حقوق الملكية' : '⚠ فرق: ' + fm(as - li - eq)}</div>`;
+    }
+  };
+
+  function render() {
+    init();
+    document.querySelectorAll('.acc-pill').forEach(b => { const on = b.dataset.v === view; b.classList.toggle('bg-white', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('text-dental-800', on); b.classList.toggle('text-slate-600', !on); });
+    try { $('acc-printable').innerHTML = V[view](build()); } catch (e) { $('acc-printable').innerHTML = '<div class="text-rose-600 text-xs">تعذر عرض التقرير: ' + esc(e.message) + '</div>'; console.error(e); }
+  }
+  window.accRender = render;
+  window.accView = v => { view = v; render(); };
+  window.accToggle = c => { closed.has(c) ? closed.delete(c) : closed.add(c); render(); };
+  window.accLedger = c => { ledAcc = c; view = 'ledger'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  window.accRange = k => {
+    const t = localToday(), y = t.slice(0, 4);
+    $('acc-from').value = k === 'month' ? t.slice(0, 7) + '-01' : k === 'year' ? y + '-01-01' : '';
+    $('acc-to').value = k === 'all' ? '' : t; render();
+  };
+  window.accPrint = () => printElement('acc-printable');
+  window.accPdf = () => exportReportPdf('acc-printable');
+
+  /* نافذة إضافة/تعديل حساب */
+  function modal() {
+    if ($('acc-modal')) return;
+    const d = document.createElement('div'); d.id = 'acc-modal';
+    d.className = 'fixed inset-0 bg-slate-900/60 z-50 hidden items-center justify-center p-4';
+    d.innerHTML = `<div class="bg-white w-full max-w-sm rounded-3xl p-5 space-y-3" dir="rtl">
+      <h3 id="acc-m-title" class="font-extrabold text-sm"></h3><input type="hidden" id="acc-m-code">
+      <div><label class="block text-[11px] font-bold text-slate-600 mb-1">الحساب الرئيسي (المجموعة)</label><select id="acc-m-parent" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold"></select></div>
+      <div><label class="block text-[11px] font-bold text-slate-600 mb-1">اسم الحساب</label><input id="acc-m-name" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold"></div>
+      <div class="flex gap-2"><button onclick="accSave()" class="flex-1 bg-dental-600 text-white font-bold py-2.5 rounded-xl text-xs">حفظ</button><button onclick="closeModal('acc-modal')" class="flex-1 bg-slate-200 font-bold py-2.5 rounded-xl text-xs">إلغاء</button></div></div>`;
+    document.body.appendChild(d);
+  }
+  window.accEdit = code => {
+    modal(); const a = code && get(code), p = $('acc-m-parent');
+    p.innerHTML = coa().filter(x => x.grp && x.code.length < 4).sort((x, y) => x.code.localeCompare(y.code)).map(x => `<option value="${x.code}">${x.code} — ${esc(x.name)}</option>`).join('');
+    p.disabled = !!a; if (a) p.value = a.code.slice(0, a.code.length === 1 ? 0 : a.code.length - (a.code.length === 2 ? 1 : 2)); else p.value = '52';
+    $('acc-m-code').value = code || ''; $('acc-m-name').value = a ? a.name : '';
+    $('acc-m-title').textContent = a ? 'تعديل اسم الحساب ' + a.code : 'إضافة حساب جديد'; openModal('acc-modal');
+  };
+  window.accSave = () => {
+    const name = $('acc-m-name').value.trim(), code = $('acc-m-code').value;
+    if (!name) return showToast('اكتب اسم الحساب', 'error');
+    if (code) get(code).name = name;
+    else {
+      const p = get($('acc-m-parent').value), c = nextCode(p.code);
+      coa().push({ code: c, name, type: p.type, grp: p.code.length === 1 });
+    }
+    saveData(); closeModal('acc-modal'); render(); showToast('تم حفظ الحساب');
+  };
+  window.accDel = code => {
+    if (!confirm('حذف الحساب ' + code + ' — ' + nm(code) + '؟')) return;
+    appData.coa = coa().filter(a => a.code !== code); saveData(); render();
+  };
+
+  /* ربط الحسابات الجديدة بنافذة القيد المزدوج الحالية (دون تغيير سلوكها) */
+  const _opts = window.getAllChartAccountsOptions, _name = window.getAccountDisplayName;
+  if (_opts) window.getAllChartAccountsOptions = function () {
+    init();
+    const g = (lab, t) => `<optgroup label="${lab}">` + leaves(t).filter(a => !['1101', '1102', '4102', '5101', '5201', '5202', '1201', '2101', '2102'].includes(a.code)).map(a => `<option value="coa:${a.code}">حـ/ ${esc(a.name)}</option>`).join('') + '</optgroup>';
+    return _opts() + ['asset', 'liab', 'equity', 'rev', 'exp'].map(t => g('شجرة الحسابات — ' + TN[t], t)).filter(s => s.includes('<option')).join('');
+  };
+  if (_name) window.getAccountDisplayName = function (c) { return c && c.startsWith('coa:') ? nm(c.slice(4)) : _name(c); };
+
+  /* ربط التبويب الجديد بالتنقل */
+  const _sw = window.switchTab;
+  window.switchTab = function (n, s) {
+    _sw(n, s);
+    if (n === 'accounting') { const f = $('nav-finance'); if (f) { f.classList.add('text-dental-700', 'font-bold'); f.classList.remove('text-slate-500'); } render(); }
+  };
+})();
+
+</script>
 </body>
 </html>
