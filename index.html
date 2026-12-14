@@ -2,6 +2,121 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
+
+<script>
+/* ===== طبقة التخزين: IndexedDB =====
+   البيانات الرئيسية تُحفظ في IndexedDB (مساحة كبيرة جداً). ويبقى في localStorage ملف صغير ("بصمة") فقط
+   فيه إعدادات الثيم والقفل، ليظهر القفل قبل أول رسم. أول تشغيل بعد التحديث ينقل بياناتك تلقائياً،
+   وتُحفظ نسخة كاملة قبل النقل داخل IndexedDB (المفتاح legacy_pre_migration). وإذا لم يتوفر IndexedDB
+   يعمل النظام كما كان سابقاً على localStorage. وتُؤجَّل أحداث DOMContentLoaded حتى تصبح البيانات جاهزة. */
+(function () {
+  var KEY = 'dental_lab_pro_v4', DBN = 'lab_main', ST = 'kv';
+  var L = window.LabStore = { mode: 'ls', raw: null, version: 0, lastText: null, migrated: false, lost: false };
+  var db = null, abandoned = false, bootDone = false, domReady = false, released = false, queue = [], overlay = null, timer = null;
+  var nativeWin = window.addEventListener.bind(window), nativeDoc = document.addEventListener.bind(document);
+
+  function wrap(native) { return function (type, fn, opts) { if (type === 'DOMContentLoaded' && !released) { queue.push(fn); return; } return native(type, fn, opts); }; }
+  window.addEventListener = wrap(nativeWin); document.addEventListener = wrap(nativeDoc);
+  function tryRelease() {
+    if (released || !domReady || !bootDone) return;
+    released = true;
+    window.addEventListener = nativeWin; document.addEventListener = nativeDoc;
+    if (overlay) { try { overlay.remove(); } catch (e) {} overlay = null; }
+    var ev = new Event('DOMContentLoaded');
+    queue.splice(0).forEach(function (fn) { try { typeof fn === 'function' ? fn.call(window, ev) : fn.handleEvent(ev); } catch (e) { console.error(e); } });
+  }
+  nativeDoc('DOMContentLoaded', function () { domReady = true; tryRelease(); });
+
+  function open() {
+    return new Promise(function (res, rej) {
+      if (!window.indexedDB) return rej(new Error('no idb'));
+      var r; try { r = indexedDB.open(DBN, 1); } catch (e) { return rej(e); }
+      r.onupgradeneeded = function () { r.result.createObjectStore(ST); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+      r.onblocked = function () { rej(new Error('blocked')); };
+    });
+  }
+  function get(k) { return new Promise(function (res, rej) { var q = db.transaction(ST).objectStore(ST).get(k); q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; }); }
+  function put(k, v) { return new Promise(function (res, rej) { var t = db.transaction(ST, 'readwrite'); t.objectStore(ST).put(v, k); t.oncomplete = function () { res(); }; t.onerror = function () { rej(t.error); }; t.onabort = function () { rej(t.error || new Error('abort')); }; }); }
+  function stubOf(d) { var s = (d && d.settings) || {}; return JSON.stringify({ __idb: 1, at: Date.now(), settings: { custom: s.custom, pinEnabled: s.pinEnabled, labName: s.labName } }); }
+  function say(m, t) { try { if (typeof showToast === 'function') showToast(m, t); } catch (e) {} }
+
+  var pending = null, inflight = false;
+  function fallbackLS(t) {
+    try { localStorage.setItem(KEY, t); L.mode = 'ls'; say('تعذر الحفظ في قاعدة بيانات الجهاز، تم الحفظ في الذاكرة المحلية', 'error'); }
+    catch (e) { say('تعذر حفظ البيانات في الجهاز! صدّر نسخة احتياطية الآن', 'error'); }
+  }
+  function flush() {
+    inflight = true;
+    (function loop() {
+      if (pending === null) { inflight = false; return; }
+      var t = pending; pending = null;
+      put('data', { at: Date.now(), raw: t }).then(loop, function (e) { console.error('IDB save failed', e); fallbackLS(t); loop(); });
+    })();
+  }
+  L.save = function (text) {
+    L.lastText = text; L.version++;
+    try { localStorage.setItem(KEY, stubOf(typeof appData === 'object' ? appData : null)); } catch (e) {}
+    pending = text; if (!inflight) flush();
+  };
+  L.drop = function () { L.mode = 'dropped'; pending = null; try { if (db) db.close(); } catch (e) {} try { indexedDB.deleteDatabase(DBN); } catch (e) {} };
+
+  function showErr() {
+    if (overlay) return;
+    overlay = document.createElement('div');
+    overlay.setAttribute('dir', 'rtl');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;font:700 14px Cairo,Tahoma,sans-serif;line-height:1.9';
+    overlay.innerHTML = '<div style="max-width:320px"><div style="font-size:34px">⚠️</div>تعذّر فتح قاعدة بيانات الجهاز. بياناتك محفوظة ولم تُمسّ.<br>أغلق التطبيق تماماً ثم افتحه من جديد.<br><button onclick="location.reload()" style="margin-top:14px;background:#0d9488;color:#fff;border:0;border-radius:12px;padding:10px 22px;font:800 14px Cairo,Tahoma,sans-serif">إعادة المحاولة</button></div>';
+    document.documentElement.appendChild(overlay);
+  }
+
+  var lsRaw = null; try { lsRaw = localStorage.getItem(KEY); } catch (e) {}
+  var stub = !!(lsRaw && lsRaw.length < 20000 && lsRaw.indexOf('"__idb"') > -1);
+  function done() { clearTimeout(timer); bootDone = true; tryRelease(); }
+  timer = setTimeout(function () {
+    if (bootDone) return;
+    if (stub) { showErr(); return; }          // البيانات في IDB: لا نبدأ ببيانات فارغة أبداً
+    abandoned = true; L.mode = 'ls'; done();   // لا بيانات معلّقة: نعمل بالطريقة القديمة
+  }, stub ? 25000 : 6000);
+
+  (async function () {
+    try {
+      db = await open();
+      if (abandoned) { try { db.close(); } catch (e) {} return; }
+      var rec = await get('data');
+      if (abandoned) return;
+      if (stub) {
+        L.mode = 'idb';
+        if (rec && rec.raw) { L.raw = rec.raw; }
+        else { L.lost = true; try { localStorage.removeItem(KEY); } catch (e) {} window.__lsWasEmpty = true; }
+      } else if (lsRaw) {
+        // بيانات قديمة كاملة في localStorage: انقلها إلى IDB مع التحقق قبل أي تغيير
+        if (rec && rec.raw) await put('prev_data', rec);
+        await put('legacy_pre_migration', { at: Date.now(), raw: lsRaw });
+        await put('data', { at: Date.now(), raw: lsRaw });
+        var back = await get('data');
+        if (abandoned) return;
+        if (back && back.raw === lsRaw) {
+          var parsed = null; try { parsed = JSON.parse(lsRaw); } catch (e) {}
+          localStorage.setItem(KEY, stubOf(parsed));
+          L.mode = 'idb'; L.raw = lsRaw; L.migrated = true;
+        } else { L.mode = 'ls'; }
+      } else {
+        L.mode = 'idb';
+        if (rec && rec.raw) { L.raw = rec.raw; window.__lsWasEmpty = false; try { localStorage.setItem(KEY, stubOf(JSON.parse(rec.raw))); } catch (e) {} }
+      }
+    } catch (e) {
+      console.warn('LabStore boot', e);
+      if (abandoned) return;
+      if (stub) { showErr(); return; }
+      L.mode = 'ls'; L.raw = null;
+    }
+    done();
+  })();
+})();
+</script>
+
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>نظام محاسبة معمل تركيبات الأسنان</title>
   <!-- ===== PWA ===== -->
@@ -2082,7 +2197,9 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     function loadData() {
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
+        const LS_ = window.LabStore;
+        const saved = (LS_ && LS_.mode === 'idb') ? LS_.raw : localStorage.getItem(STORAGE_KEY);
+        if (LS_) LS_.raw = null;
         if (saved) {
           appData = JSON.parse(saved);
           if (!appData.items) appData.items = getInitialDemoData().items;
@@ -2124,6 +2241,21 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const used = labStorageUsed(), total = labQuotaTotal();
       const pctEl = document.getElementById('sg-pct'), bar = document.getElementById('sg-bar'), txt = document.getElementById('sg-txt');
       const mb = n => (n / 1000000).toFixed(2);
+      if (window.LabStore && window.LabStore.mode === 'idb') {
+        const size = window.LabStore.lastText ? window.LabStore.lastText.length : JSON.stringify(appData || {}).length;
+        pctEl.textContent = '1%'; bar.style.width = '2%'; bar.style.background = '#10b981';
+        txt.textContent = 'البيانات محفوظة في قاعدة بيانات الجهاز (IndexedDB). حجم بياناتك نحو ' + mb(size) + ' م.ب، والمساحة المتاحة كبيرة جداً.';
+        try {
+          if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => {
+            if (!e || !e.quota) return;
+            const pct = Math.max(1, Math.round((e.usage || 0) / e.quota * 100));
+            pctEl.textContent = pct + '%'; bar.style.width = Math.max(2, pct) + '%';
+            bar.style.background = pct >= 75 ? '#e11d48' : pct >= 50 ? '#f59e0b' : '#10b981';
+            txt.textContent = 'البيانات محفوظة في قاعدة بيانات الجهاز (IndexedDB). حجم بياناتك نحو ' + mb(size) + ' م.ب. استخدام التطبيق ' + mb(e.usage || 0) + ' م.ب من نحو ' + (e.quota / 1e9).toFixed(1) + ' ج.ب متاحة.';
+          }).catch(() => {});
+        } catch (e) {}
+        return;
+      }
       if (!total) { pctEl.textContent = '--'; bar.style.width = '0%'; txt.textContent = 'المستخدم حالياً نحو ' + mb(used) + ' م.ب. اضغط «قياس المساحة» لمعرفة النسبة.'; return; }
       const pct = Math.min(100, Math.round(used / total * 100));
       pctEl.textContent = pct + '%';
@@ -2140,16 +2272,22 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       setTimeout(() => { try { labStorageProbe(); } catch (e) {} labStorageRender(); }, 60);
     }
     // قياس تلقائي مرة واحدة بعد التشغيل إن لم يُقَس من قبل
-    setTimeout(() => { try { if (!labQuotaTotal()) labStorageProbe(); } catch (e) {} }, 8000);
+    setTimeout(() => { try { if (!(window.LabStore && window.LabStore.mode === 'idb') && !labQuotaTotal()) labStorageProbe(); } catch (e) {} }, 8000);
+
+    function labWrite(txt) {
+      if (window.LabStore && window.LabStore.mode === 'dropped') return;
+      if (window.LabStore && window.LabStore.mode === 'idb') { window.LabStore.save(txt); return; }
+      localStorage.setItem(STORAGE_KEY, txt);
+    }
 
     function saveData() {
       if (window.__RO) return; // وضع المراجعة: لا حفظ ولا رفع
       let saved = true;
       try {
         const txt = JSON.stringify(appData);
-        localStorage.setItem(STORAGE_KEY, txt);
+        labWrite(txt);
         const t = labQuotaTotal();
-        if (t && !window.__quotaWarned && txt.length / t > 0.8) { window.__quotaWarned = true; showToast('مساحة التخزين في هذا الجهاز تجاوزت 80%، صدّر نسخة احتياطية وراجع الإعدادات', 'error'); }
+        if (t && !(window.LabStore && window.LabStore.mode === 'idb') && !window.__quotaWarned && txt.length / t > 0.8) { window.__quotaWarned = true; showToast('مساحة التخزين في هذا الجهاز تجاوزت 80%، صدّر نسخة احتياطية وراجع الإعدادات', 'error'); }
       } catch (e) {
         saved = false;
         showToast('تعذر حفظ البيانات في المتصفح (المساحة ممتلئة). صدّر نسخة احتياطية الآن', 'error');
@@ -2168,7 +2306,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     function persistNow() {
       if (window.__RO) return;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      labWrite(JSON.stringify(appData));
     }
 
     // بصمة بسيطة للبيانات: تتغير إذا تغيّر أي شيء، لنعرف هل نحتاج تصديراً جديداً
@@ -7885,7 +8023,7 @@ window.addEventListener('DOMContentLoaded', () => {
   async function mirrorNow() {
     if (!mirrorReady) return;
     try {
-      const raw = localStorage.getItem(LS_KEY);
+      const raw = (window.LabStore && window.LabStore.mode === 'idb') ? window.LabStore.lastText : localStorage.getItem(LS_KEY);
       if (!raw || raw === lastMirrored) return;
       const prev = await idbGet('latest');
       // نسخة سابقة تُحفظ مرة كل ساعة على الأكثر للتراجع عند الحاجة
@@ -8682,7 +8820,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (S.role === 'reader') parsed.settings.pinEnabled = false;
     else ['pinEnabled', 'pinCode'].forEach(k => { if (loc[k] !== undefined) parsed.settings[k] = loc[k]; else delete parsed.settings[k]; });
     appData = parsed;
-    try { localStorage.setItem(DKEY, JSON.stringify(appData)); } catch (e) { console.warn('cache', e); }
+    try { labWrite(JSON.stringify(appData)); } catch (e) { console.warn('cache', e); }
     S.lastText = payloadText();
     stSet({ rev: meta.rev, dirty: false });
     S.blocked = false;
@@ -8777,6 +8915,7 @@ window.addEventListener('DOMContentLoaded', () => {
           try { await S.F.terminate(S.db); await S.F.clearIndexedDbPersistence(S.db); } catch (e) {}
           try { [DKEY, SKEY, 'dental_lab_export_meta_v1', 'dental_lab_cloud_cfg', 'lab_sync_init', 'lab_sync_owner'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
           try { indexedDB.deleteDatabase('lab_safety_mirror'); } catch (e) {}
+          try { if (window.LabStore) window.LabStore.drop(); } catch (e) {}
         }
         location.reload();
       });
