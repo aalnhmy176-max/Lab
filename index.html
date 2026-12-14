@@ -6835,13 +6835,13 @@ window.handleSaveFinance = function(e){
     return count;
   }
 
-  function repPrint(id, onReady){
+  function repPrint(id){
     const src = document.getElementById(id), pa = document.getElementById('print-area'); if(!src || !pa) return;
     const c = cfg(), r = repGet(), f = c.printFooter;
     const inner = src.innerHTML + (f && !src.querySelector('.stmt-footer') ? `<div style="text-align:center;font-size:11px;color:#64748b;margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:8px">${esc(f)}</div>` : '');
     const oldCss = document.getElementById('pg-print-css'); if(oldCss) oldCss.remove();   // الإيصال يعود لهوامشه المعتادة
     pa.classList.remove('rp-flush', 'pg-mode'); pa.style.cssText = '';
-    const go = () => { pa.style.cssText = ''; pa.classList.remove('hidden'); if(onReady && onReady(pa) !== false) return; repTitleOn(id); window.print(); setTimeout(() => pa.classList.add('hidden'), 500); };
+    const go = () => { pa.style.cssText = ''; pa.classList.remove('hidden'); repTitleOn(id); window.print(); setTimeout(() => pa.classList.add('hidden'), 500); };
     if(id === 'receipt-printable'){ pa.innerHTML = inner; go(); return; }
 
     const tmp = document.createElement('div'); tmp.innerHTML = inner;
@@ -6919,11 +6919,8 @@ window.handleSaveFinance = function(e){
     setTimeout(restore, 20000);
   }
 
-  // ===== تصدير PDF حقيقي داخل النظام (بدون نافذة الطباعة) =====
-  // كل صفحة من الكشف المقسّم تُحوَّل إلى صورة ثم تُجمع في ملف PDF، ثم تظهر نافذة (مشاركة / فتح / تنزيل).
-  // المكتبتان تُحمَّلان عند أول استخدام: html-to-image.js و pdf-lib.min.js (بجانب index.html).
-  // وإن فشل أي شيء تُفتح نافذة الطباعة القديمة كاحتياط.
-  const legacyExportReportPdf = function(id){
+  // تصدير PDF: يمر بنفس مسار الطباعة تماماً (نفس الهوامش وحجم الورق والاتجاه والتذييل والشعار)
+  window.exportReportPdf = function(id){
     const old = document.title;
     document.title = repFileName(id);
     const restore = () => { document.title = old; window.removeEventListener('afterprint', restore); };
@@ -6932,117 +6929,6 @@ window.handleSaveFinance = function(e){
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     try{ showToast(isIOS ? 'في شاشة الطباعة: باعد بإصبعين على صورة الصفحة لتفتح كملف PDF، ثم زر المشاركة ← حفظ في الملفات' : 'في نافذة الطباعة اختر الوجهة «حفظ كـ PDF» ثم احفظ الملف'); }catch(e){}
     setTimeout(() => repPrint(id), 600);
-  };
-
-  function repLoadScript(src, ok){
-    return new Promise((res, rej) => {
-      if(ok()) return res();
-      const sc = document.createElement('script'); sc.src = src;
-      const t = setTimeout(() => rej(new Error('timeout ' + src)), 20000);
-      sc.onload = () => { clearTimeout(t); ok() ? res() : rej(new Error('bad ' + src)); };
-      sc.onerror = () => { clearTimeout(t); rej(new Error('load ' + src)); };
-      document.head.appendChild(sc);
-    });
-  }
-  const repLoadLibs = () => Promise.all([
-    repLoadScript('html-to-image.js', () => !!window.htmlToImage),
-    repLoadScript('pdf-lib.min.js', () => !!window.PDFLib)
-  ]);
-  const repWait = ms => new Promise(r => setTimeout(r, ms));
-  const repRace = (pr, ms, msg) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error(msg || 'timeout')), ms))]);
-
-  function repPdfOv(inner){
-    let o = document.getElementById('pdf-ov');
-    if(!o){
-      o = document.createElement('div'); o.id = 'pdf-ov'; o.setAttribute('dir', 'rtl');
-      o.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.65);font-family:Cairo,Tahoma,sans-serif';
-      document.body.appendChild(o);
-    }
-    o.innerHTML = '<div style="width:100%;max-width:340px;background:#fff;color:#0f172a;border-radius:20px;padding:20px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.35)">' + inner + '</div>';
-    return o;
-  }
-  const repPdfClose = () => { const o = document.getElementById('pdf-ov'); if(o) o.remove(); };
-  const PDF_BTN = 'display:block;width:100%;padding:12px;border-radius:14px;border:0;font:800 14px Cairo,Tahoma,sans-serif;margin-top:8px;cursor:pointer';
-
-  function repPdfResult(blob, name){
-    const url = URL.createObjectURL(blob);
-    const file = new File([blob], name + '.pdf', {type: 'application/pdf'});
-    const canShare = !!(navigator.canShare && navigator.share && navigator.canShare({files: [file]}));
-    const kb = Math.max(1, Math.round(blob.size / 1024));
-    const o = repPdfOv(
-      '<div style="font-size:34px;line-height:1">📄</div>' +
-      '<div style="font-weight:800;font-size:15px;margin:6px 0 2px">الملف جاهز</div>' +
-      '<div style="font-size:12px;color:#475569;word-break:break-word">' + esc(name) + '.pdf • ' + kb + ' ك.ب</div>' +
-      (canShare ? '<button id="pdf-share" style="' + PDF_BTN + ';background:#0d9488;color:#fff">مشاركة / حفظ في الملفات</button>' : '') +
-      '<button id="pdf-open" style="' + PDF_BTN + ';background:#e2e8f0;color:#0f172a">فتح الملف</button>' +
-      '<button id="pdf-dl" style="' + PDF_BTN + ';background:#e2e8f0;color:#0f172a">تنزيل</button>' +
-      '<button id="pdf-x" style="' + PDF_BTN + ';background:transparent;color:#64748b;font-size:12px">إغلاق</button>');
-    const g = i => o.querySelector('#' + i);
-    if(g('pdf-share')) g('pdf-share').onclick = async () => { try{ await navigator.share({files: [file], title: name}); }catch(e){ if(e && e.name !== 'AbortError') try{ showToast('تعذرت المشاركة، جرّب «فتح الملف»', 'error'); }catch(_){} } };
-    g('pdf-open').onclick = () => { window.open(url, '_blank'); };
-    g('pdf-dl').onclick = () => { const a = document.createElement('a'); a.href = url; a.download = name + '.pdf'; a.style.display = 'none'; document.body.appendChild(a); a.click(); a.remove(); };
-    g('pdf-x').onclick = () => { repPdfClose(); setTimeout(() => URL.revokeObjectURL(url), 60000); };
-  }
-
-  async function repPdfFromPages(pa, id){
-    const c = cfg();
-    const dim = (PG_SIZES[c.pageSize] || [210, 279.4]).slice();
-    if(c.pageOrient === 'landscape') dim.reverse();
-    const name = repFileName(id);
-    // نُظهر منطقة الطباعة خارج الشاشة (غير مرئية للمستخدم) ونعيد لها أنماط الطباعة التي لا تعمل إلا عند الطباعة
-    pa.style.cssText = 'position:fixed;left:-30000px;top:0;width:' + dim[0] + 'mm;background:#fff;visibility:visible;pointer-events:none';
-    pa.classList.remove('hidden');
-    const st = document.createElement('style'); st.id = 'pdf-cap-css';
-    let css = '#print-area table{width:100%!important}#print-area .overflow-x-auto{overflow:visible!important}#print-area thead{display:table-header-group}#print-area tfoot,#print-area .cz-trow{display:table-footer-group}';
-    const pgc = document.getElementById('pg-print-css');
-    if(pgc) css += pgc.textContent.replace(/^\s*@media print\s*\{/, '').replace(/\}\s*$/, '');
-    if(c.printBW) css += '#print-area .pg{filter:grayscale(1)}';
-    st.textContent = css; document.head.appendChild(st);
-    try{
-      const pages = Array.from(pa.querySelectorAll('.pg'));
-      if(!pages.length) throw new Error('no pages');
-      try{ if(document.fonts && document.fonts.ready) await repRace(document.fonts.ready, 4000); }catch(e){}
-      let fontCss = '';
-      try{ fontCss = await repRace(window.htmlToImage.getFontEmbedCSS(pages[0]), 6000); }catch(e){ fontCss = ''; }
-      const base = {pixelRatio: 2, backgroundColor: '#ffffff', cacheBust: false};
-      if(fontCss) base.fontEmbedCSS = fontCss; else base.skipFonts = true;
-      const render = pg => window.htmlToImage.toCanvas(pg, Object.assign({width: pg.offsetWidth, height: pg.offsetHeight}, base));
-      // سفاري يرسم أول صورة فارغة أحياناً، لذلك نرسم أول صفحة مرة تمهيدية ونتجاهلها
-      try{ const w = await repRace(render(pages[0]), 20000); w.width = w.height = 0; }catch(e){}
-
-      const PDF = window.PDFLib, doc = await PDF.PDFDocument.create();
-      const pw = dim[0] * 72 / 25.4, ph = dim[1] * 72 / 25.4;
-      for(let i = 0; i < pages.length; i++){
-        repPdfOv('<div style="font-size:30px;line-height:1">⏳</div><div style="font-weight:800;font-size:14px;margin-top:8px">جارٍ إنشاء ملف PDF…</div><div style="font-size:12px;color:#475569;margin-top:4px">صفحة ' + (i + 1) + ' من ' + pages.length + '</div>');
-        await repWait(30);
-        const cv = await repRace(render(pages[i]), 25000, 'render timeout');
-        const jpg = cv.toDataURL('image/jpeg', 0.92);
-        const ratio = cv.height / cv.width; cv.width = cv.height = 0;
-        const img = await doc.embedJpg(jpg);
-        const pg = doc.addPage([pw, ph]);
-        const ih = Math.min(ph, pw * ratio);
-        pg.drawImage(img, {x: 0, y: ph - ih, width: pw, height: ih});
-      }
-      try{ doc.setTitle(name); }catch(e){}
-      const bytes = await doc.save();
-      repPdfResult(new Blob([bytes], {type: 'application/pdf'}), name);
-    } finally {
-      st.remove(); pa.innerHTML = ''; pa.style.cssText = ''; pa.classList.add('hidden');
-    }
-  }
-
-  window.exportReportPdf = function(id){
-    if(window.__pdfBusy) return;
-    window.__pdfBusy = true;
-    const fallback = e => { console.warn('PDF export failed, using print', e); repPdfClose(); try{ showToast('تعذر إنشاء الملف مباشرة، سيتم فتح نافذة الطباعة'); }catch(_){} legacyExportReportPdf(id); };
-    repPdfOv('<div style="font-size:30px;line-height:1">⏳</div><div style="font-weight:800;font-size:14px;margin-top:8px">جارٍ تجهيز الكشف…</div>');
-    repLoadLibs().then(() => new Promise((resolve, reject) => {
-      repPrint(id, pa => {
-        if(!pa.querySelector('.pg')){ resolve('print'); return false; }   // لا صفحات مقسّمة: نترك الطباعة القديمة
-        repPdfFromPages(pa, id).then(() => resolve('pdf'), reject);
-        return true;
-      });
-    })).then(r => { if(r === 'print') repPdfClose(); }).catch(fallback).finally(() => { window.__pdfBusy = false; });
   };
 
   // شريط الأدوات أعلى الكشف + زر PDF بجانب أزرار الطباعة السفلية
