@@ -1714,6 +1714,12 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         </div>
         <p class="text-[11px] text-slate-500">تُحفظ البيانات والإعدادات داخل التطبيق فوراً مع كل تغيير، ويُصدَّر ملف إلى هاتفك عند الخروج. خيارات التصدير في: لوحة التخصيص الشاملة ← الحفظ والتصدير.</p>
         <div id="export-status-line" class="text-[11px] font-bold text-slate-700 bg-slate-50 border border-slate-200/70 rounded-xl p-2.5"></div>
+        <div id="storage-gauge" class="rounded-xl border border-slate-200/70 bg-slate-50 p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between text-[11px] font-bold text-slate-700"><span>مساحة تخزين البيانات في هذا الجهاز</span><span id="sg-pct">--</span></div>
+          <div class="h-2 rounded-full bg-slate-200 overflow-hidden"><div id="sg-bar" class="h-full rounded-full" style="width:0%;background:#10b981"></div></div>
+          <div id="sg-txt" class="text-[11px] text-slate-600 leading-relaxed"></div>
+          <button type="button" onclick="labStorageMeasure()" class="text-[11px] font-bold text-slate-700 bg-white border border-slate-200 rounded-lg px-2.5 py-1 active:scale-95">قياس المساحة</button>
+        </div>
 
         <div class="grid grid-cols-2 gap-2 pt-1">
           <button onclick="exportBackup()" class="bg-slate-800 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 active:scale-95">
@@ -2093,17 +2099,66 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       }
     }
 
+    // ===== مؤشر مساحة التخزين المحلي (localStorage) =====
+    const QUOTA_KEY = 'lab_quota_total';
+    function labStorageUsed() {
+      let u = 0;
+      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k === '__lab_probe__') continue; u += k.length + (localStorage.getItem(k) || '').length; } } catch (e) {}
+      return u;
+    }
+    function labQuotaTotal() { try { return Number(localStorage.getItem(QUOTA_KEY)) || 0; } catch (e) { return 0; } }
+    // يقيس المساحة الحرة فعلياً: يكتب قيمة اختبار مؤقتة (بحث ثنائي) ثم يحذفها فوراً، ولا يمسّ بياناتك
+    function labStorageProbe() {
+      const PK = '__lab_probe__'; const used = labStorageUsed(); let lo = 0, hi = 12000000;
+      try {
+        localStorage.removeItem(PK);
+        try { localStorage.setItem(PK, 'x'.repeat(hi)); lo = hi; }
+        catch (e) { while (hi - lo > 20000) { const mid = (lo + hi) >> 1; try { localStorage.setItem(PK, 'x'.repeat(mid)); lo = mid; } catch (e2) { hi = mid; } } }
+      } finally { try { localStorage.removeItem(PK); } catch (e) {} }
+      const total = used + lo;
+      try { localStorage.setItem(QUOTA_KEY, String(total)); } catch (e) {}
+      return total;
+    }
+    function labStorageRender() {
+      const box = document.getElementById('storage-gauge'); if (!box) return;
+      const used = labStorageUsed(), total = labQuotaTotal();
+      const pctEl = document.getElementById('sg-pct'), bar = document.getElementById('sg-bar'), txt = document.getElementById('sg-txt');
+      const mb = n => (n / 1000000).toFixed(2);
+      if (!total) { pctEl.textContent = '--'; bar.style.width = '0%'; txt.textContent = 'المستخدم حالياً نحو ' + mb(used) + ' م.ب. اضغط «قياس المساحة» لمعرفة النسبة.'; return; }
+      const pct = Math.min(100, Math.round(used / total * 100));
+      pctEl.textContent = pct + '%';
+      bar.style.width = Math.max(2, pct) + '%';
+      bar.style.background = pct >= 75 ? '#e11d48' : pct >= 50 ? '#f59e0b' : '#10b981';
+      const d = appData || {}, n = (d.cases || []).length + (d.transactions || []).length;
+      let more = '';
+      if (n >= 30) { const avg = (JSON.stringify(d.cases || []).length + JSON.stringify(d.transactions || []).length) / n; more = ' تتسع لنحو ' + Math.max(0, Math.floor((total - used) / avg)).toLocaleString('en-US') + ' سجل (حالة أو سند) إضافي تقريباً.'; }
+      const state = pct >= 75 ? 'قريبة من الامتلاء: صدّر نسخة احتياطية الآن وتواصل لنقل التخزين.' : pct >= 50 ? 'بدأت تمتلئ: خطّط للإغلاق السنوي أو لنقل التخزين.' : 'المساحة جيدة.';
+      txt.textContent = 'المستخدم ' + mb(used) + ' من ' + mb(total) + ' م.ب. ' + state + more;
+    }
+    function labStorageMeasure() {
+      const txt = document.getElementById('sg-txt'); if (txt) txt.textContent = 'جارٍ القياس…';
+      setTimeout(() => { try { labStorageProbe(); } catch (e) {} labStorageRender(); }, 60);
+    }
+    // قياس تلقائي مرة واحدة بعد التشغيل إن لم يُقَس من قبل
+    setTimeout(() => { try { if (!labQuotaTotal()) labStorageProbe(); } catch (e) {} }, 8000);
+
     function saveData() {
       if (window.__RO) return; // وضع المراجعة: لا حفظ ولا رفع
+      let saved = true;
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
-        exportDirty = true;
-        if (typeof cloudSchedule === 'function') cloudSchedule();
-        if (typeof syncSchedule === 'function') syncSchedule();
-        refreshExportStatus();
+        const txt = JSON.stringify(appData);
+        localStorage.setItem(STORAGE_KEY, txt);
+        const t = labQuotaTotal();
+        if (t && !window.__quotaWarned && txt.length / t > 0.8) { window.__quotaWarned = true; showToast('مساحة التخزين في هذا الجهاز تجاوزت 80%، صدّر نسخة احتياطية وراجع الإعدادات', 'error'); }
       } catch (e) {
-        showToast('تعذر حفظ البيانات في المتصفح', 'error');
+        saved = false;
+        showToast('تعذر حفظ البيانات في المتصفح (المساحة ممتلئة). صدّر نسخة احتياطية الآن', 'error');
       }
+      // حتى لو فشل الحفظ المحلي نحاول الرفع للسحابة، فالبيانات ما زالت في الذاكرة
+      exportDirty = true;
+      try { if (typeof cloudSchedule === 'function') cloudSchedule(); } catch (e) {}
+      try { if (typeof syncSchedule === 'function') syncSchedule(); } catch (e) {}
+      try { refreshExportStatus(); } catch (e) {}
     }
 
     // ==================== الحفظ والتصدير التلقائي إلى الهاتف ====================
@@ -5542,6 +5597,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       tempLogoDataUrl = appData.settings.logoDataUrl || '';
       updateSettingsLogoPreview();
       refreshExportStatus();
+      try { labStorageRender(); } catch (e) {}
       openModal('settings-modal');
     }
 
