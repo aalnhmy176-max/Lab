@@ -9360,49 +9360,93 @@ window.addEventListener('DOMContentLoaded', () => {
     if (/network/.test(c)) return 'تعذر الاتصال بالإنترنت';
     return 'تعذر التنفيذ' + (c ? ' (' + c + ')' : (e && e.message ? ': ' + e.message : ''));
   }
-  window.syncDeleteAccount = function () {
-    if (S.role !== 'owner' || !S.auth || !S.auth.currentUser) { toast('هذه الميزة لمالك الحساب فقط', 'error'); return; }
+  const CTRL_FBC = {
+      apiKey: "AIzaSyCzHa6_205WFXJT7SLZaUrs-stnjNoU2v0",
+      authDomain: "dental-lab-2dc84.firebaseapp.com",
+      projectId: "dental-lab-2dc84",
+      storageBucket: "dental-lab-2dc84.firebasestorage.app",
+      messagingSenderId: "930046034429",
+      appId: "1:930046034429:web:19c46b173341b361525994"
+    };
+  let _ctl = null;
+  function ctl() { if (!_ctl) _ctl = S.F.getFirestore(S.A.initializeApp(CTRL_FBC, 'ctl-del')); return _ctl; }
+  function licCode() { try { return localStorage.getItem('lab_license_code') || ''; } catch (e) { return ''; } }
+  function askPw(msg) {
+    return new Promise(res => {
+      const o = document.createElement('div');
+      o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;direction:rtl;font-family:Cairo,sans-serif';
+      o.innerHTML = '<div style="background:#fff;border-radius:16px;padding:16px;width:min(92vw,360px)"><div style="font-weight:700;margin-bottom:8px"></div><input type="password" autocomplete="current-password" style="width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:10px;direction:ltr"><div style="display:flex;gap:8px;margin-top:10px"><button data-ok style="flex:1;background:#be123c;color:#fff;border-radius:10px;padding:8px;font-weight:700">تأكيد</button><button data-no style="flex:1;border:1px solid #cbd5e1;border-radius:10px;padding:8px">إلغاء</button></div></div>';
+      o.firstChild.firstChild.textContent = msg;
+      const inp = o.querySelector('input'), done = v => { o.remove(); res(v); };
+      o.querySelector('[data-ok]').onclick = () => done(inp.value);
+      o.querySelector('[data-no]').onclick = () => done(null);
+      document.body.appendChild(o); inp.focus();
+    });
+  }
+window.syncDeleteAccount = async function () {
+    const user = S.auth && S.auth.currentUser;
+    if (S.role !== 'owner' || !user) { toast('هذه الميزة لمالك الحساب فقط', 'error'); return; }
     try { closeModal('settings-modal'); } catch (e) {}
-    askConfirmation('حذف الحساب نهائياً',
-      'سيتم حذف حسابك وكل بياناتك من السحابة بشكل نهائي ولا يمكن التراجع. صدّر نسخة احتياطية قبل المتابعة. بعد التأكيد سنرسل رابط تحقق إلى بريدك لإكمال الحذف.',
+    const code = licCode();
+    if (!code) { toast('لا يوجد كود اشتراك على هذا الجهاز، تواصل مع الإدارة', 'error'); return; }
+    let req = null;
+    try { const s = await S.F.getDocFromServer(S.F.doc(ctl(), 'deletion_requests', code)); req = s.exists() ? s.data() : null; }
+    catch (e) { toast(delErr(e), 'error'); return; }
+    if (req && req.status === 'pending') {
+      askConfirmation('طلب الحذف قيد المراجعة', 'طلبك بانتظار موافقة الإدارة ولم يُحذف شيء. هل تريد إلغاء الطلب؟', async () => {
+        try { await S.F.updateDoc(S.F.doc(ctl(), 'deletion_requests', code), { status: 'cancelled' }); localStorage.removeItem(DELKEY); toast('تم إلغاء الطلب'); } catch (e) { toast(delErr(e), 'error'); }
+      });
+      return;
+    }
+    if (req && req.status === 'approved' && delFresh(req)) { askFinal(code); return; }
+    askConfirmation('طلب حذف الحساب',
+      'سيتم أولاً حفظ نسخة احتياطية على هاتفك (إجباري)، ثم يُرسل طلب إلى الإدارة. لن يُحذف أي شيء قبل موافقة الإدارة.',
       async () => {
-        const user0 = S.auth.currentUser;
-        const w = prompt('للتأكيد اكتب بريد حسابك بالكامل:\n' + ((user0 && user0.email) || ''));
-        if (!user0 || String(w || '').trim().toLowerCase() !== String(user0.email || '').toLowerCase()) { toast('البريد غير مطابق، تم الإلغاء'); return; }
-        const cd = window.LabGuard ? window.LabGuard.mailCooldown('delete', 120) : 0;
-        if (cd) { toast('تم إرسال رابط قبل قليل، انتظر ' + cd + ' ثانية', 'error'); return; }
+        const w = prompt('للتأكيد اكتب بريد حسابك بالكامل:\n' + (user.email || ''));
+        if (String(w || '').trim().toLowerCase() !== String(user.email || '').toLowerCase()) { toast('البريد غير مطابق، تم الإلغاء'); return; }
+        if (!forceBackup()) return;
         try {
-          const user = S.auth.currentUser;
-          if (!user || !user.email) throw new Error('no-user');
-          await S.Au.sendSignInLinkToEmail(S.auth, user.email, { url: location.origin + location.pathname, handleCodeInApp: true });
-          try { localStorage.setItem(DELKEY, JSON.stringify({ email: user.email, ts: Date.now() })); } catch (e) {}
-          alert('أرسلنا رابط التحقق إلى: ' + user.email + '\nافتحه من نفس هذا الجهاز والمتصفح خلال 15 دقيقة لإكمال الحذف.\nتفقد البريد المزعج (Spam) إن لم يصل.');
+          let labName = '';
+          try { const l = await S.F.getDoc(S.F.doc(ctl(), 'licenses', code)); labName = (l.data() || {}).name || ''; } catch (e) {}
+          await S.F.setDoc(S.F.doc(ctl(), 'deletion_requests', code), { status: 'pending', labName, email: user.email, requestedAt: S.F.serverTimestamp(), backupAt: new Date().toISOString() });
+          try { localStorage.setItem(DELKEY, JSON.stringify({ code, ts: Date.now() })); } catch (e) {}
+          alert('تم إرسال طلب الحذف إلى الإدارة.\nبياناتك سليمة ولم يُحذف شيء. سنُعلمك عند الموافقة، ثم ادخل الإعدادات ← حذف الحساب لإكمال العملية.');
         } catch (e) { toast(delErr(e), 'error'); }
       });
   };
-  function checkDeleteLink() {
+  function delFresh(r) { return r.approvedAt && r.approvedAt.toMillis && (Date.now() - r.approvedAt.toMillis()) < 48 * 3600 * 1000; }
+  function forceBackup() {
+    const ok = typeof window.exportDataToPhone === 'function' ? window.exportDataToPhone('pre-delete') : false;
+    if (!ok) { toast('تعذر حفظ النسخة الاحتياطية، لا يمكن المتابعة', 'error'); return false; }
+    if (!confirm('تأكد أن ملف النسخة الاحتياطية ظهر في تنزيلات هاتفك.\nهل تم حفظه؟')) { toast('تم الإلغاء. النسخة الاحتياطية إجبارية'); return false; }
+    return true;
+  }
+  function askFinal(code) {
+    askConfirmation('وافقت الإدارة على حذف حسابك',
+      'سيُحفظ الآن نسخة احتياطية جديدة على هاتفك، ثم تُحذف بياناتك في السحابة نهائياً.',
+      () => runDelete(code));
+  }
+  async function checkDeleteLink() {
     let pend = null;
     try { pend = JSON.parse(localStorage.getItem(DELKEY) || 'null'); } catch (e) {}
-    if (!pend) return;
-    const fresh = Date.now() - pend.ts <= 15 * 60 * 1000;
-    let isLink = false;
-    try { isLink = S.Au.isSignInWithEmailLink(S.auth, location.href); } catch (e) {}
-    if (!isLink) { if (!fresh) { try { localStorage.removeItem(DELKEY); } catch (e) {} } return; }
-    const link = location.href;
-    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
-    try { localStorage.removeItem(DELKEY); } catch (e) {}
-    if (!fresh) { toast('انتهت صلاحية طلب الحذف، أعد المحاولة من الإعدادات', 'error'); return; }
-    if (String(pend.email || '').toLowerCase() !== String((S.user && S.user.email) || '').toLowerCase()) { toast('البريد لا يطابق الحساب المسجّل حالياً', 'error'); return; }
-    askConfirmation('تأكيد الحذف النهائي',
-      'تم التحقق من بريدك. بالضغط على تأكيد سيُحذف حسابك وكل بياناتك في السحابة نهائياً.',
-      () => runDelete(link));
+    const code = licCode();
+    if (!pend || !code || !S.auth || !S.auth.currentUser || S.role !== 'owner') return;
+    let req = null;
+    try { const s = await S.F.getDocFromServer(S.F.doc(ctl(), 'deletion_requests', code)); req = s.exists() ? s.data() : null; } catch (e) { return; }
+    if (!req) { try { localStorage.removeItem(DELKEY); } catch (e) {} return; }
+    if (req.status === 'approved' && delFresh(req)) { toast('وافقت الإدارة على طلب حذف حسابك'); askFinal(code); }
+    else if (req.status === 'pending') toast('طلب الحذف بانتظار موافقة الإدارة');
+    else { if (req.status === 'rejected') toast('رفضت الإدارة طلب الحذف', 'error'); try { localStorage.removeItem(DELKEY); } catch (e) {} }
   }
-  async function runDelete(link) {
+  async function runDelete(code) {
+    if (!forceBackup()) return;
+    const user = S.auth.currentUser;
+    const pw = await askPw('أدخل كلمة سر حسابك لإتمام الحذف النهائي');
+    if (!pw) return;
     showOv('loading', 'حذف الحساب', 'جارٍ التحقق وحذف البيانات... لا تغلق الصفحة');
+    try { await S.Au.reauthenticateWithCredential(user, S.Au.EmailAuthProvider.credential(user.email, pw)); }
+    catch (e) { hideOv(); toast(/invalid-credential|wrong-password/.test((e && e.code) || '') ? 'كلمة السر غير صحيحة' : delErr(e), 'error'); return; }
     try {
-      const user = S.auth.currentUser;
-      const cred = S.Au.EmailAuthProvider.credentialWithLink(user.email, link);
-      await S.Au.reauthenticateWithCredential(user, cred);
       S.deleting = true; stopListen(); try { clearTimeout(S.timer); } catch (e) {}
       const { collection, getDocsFromServer, writeBatch } = S.F;
       const snap = await getDocsFromServer(collection(S.db, 'lab'));
@@ -9412,7 +9456,7 @@ window.addEventListener('DOMContentLoaded', () => {
         await b.commit();
       }
       await S.Au.deleteUser(S.auth.currentUser);
-      // تنظيف الجهاز وإلغاء التفعيل
+      try { await S.F.updateDoc(S.F.doc(ctl(), 'deletion_requests', code), { status: 'done', doneAt: S.F.serverTimestamp() }); } catch (e) {}
       try { await S.F.terminate(S.db); await S.F.clearIndexedDbPersistence(S.db); } catch (e) {}
       try { [DKEY, SKEY, RKEY, DELKEY, 'dental_lab_export_meta_v1', 'dental_lab_cloud_cfg', 'lab_sync_init', 'lab_sync_owner',
         'lab_assigned_fbc', 'lab_assigned_owner', 'lab_license_ok_v1', 'lab_license_code', 'lab_trial_exp', 'lab_trial_seen'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
@@ -9421,9 +9465,7 @@ window.addEventListener('DOMContentLoaded', () => {
       showOv('loading', 'تم الحذف', 'تم حذف حسابك وبياناتك نهائياً');
       setTimeout(() => location.reload(), 2000);
     } catch (e) {
-      S.deleting = false;
-      hideOv();
-      toast(delErr(e), 'error');
+      S.deleting = false; hideOv(); toast(delErr(e), 'error');
       setTimeout(() => location.reload(), 2500);
     }
   }

@@ -45,6 +45,8 @@ dialog::backdrop{background:rgba(15,23,42,.55)}
 dialog label{display:block;font-size:12.5px;font-weight:600;margin:10px 0 3px}
 .msg{font-size:13px;min-height:20px;color:var(--rose);margin-top:6px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;display:none;z-index:99;max-width:92vw;text-align:center}
+.req{background:#fff7ed;border:1px solid #fdba74;border-right:5px solid var(--amber);border-radius:12px;padding:12px;margin-bottom:10px}
+.req h2{font-size:14px;margin:0 0 8px;color:#9a3412}
 </style>
 </head>
 <body>
@@ -60,8 +62,9 @@ dialog label{display:block;font-size:12.5px;font-weight:600;margin:10px 0 3px}
 <div class="wrap" id="app" hidden>
   <div class="top">
     <div><h1>إدارة المشتركين</h1><div class="sub" id="who"></div></div>
-    <div style="display:flex;gap:6px"><button class="btn" id="refresh">تحديث</button><button class="btn" id="out">خروج</button></div>
+    <div style="display:flex;gap:6px"><button class="btn" id="notif" hidden>🔔</button><button class="btn" id="refresh">تحديث</button><button class="btn" id="out">خروج</button></div>
   </div>
+  <div id="reqs"></div>
   <div class="stats">
     <div><b id="s-all">0</b><span>الكل</span></div>
     <div><b id="s-paid">0</b><span>مدفوع</span></div>
@@ -96,7 +99,7 @@ dialog label{display:block;font-size:12.5px;font-weight:600;margin:10px 0 3px}
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, collection, getDocs, doc, setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, collection, getDocs, doc, setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const CFG = { apiKey:"AIzaSyCzHa6_205WFXJT7SLZaUrs-stnjNoU2v0", authDomain:"dental-lab-2dc84.firebaseapp.com", projectId:"dental-lab-2dc84", storageBucket:"dental-lab-2dc84.firebasestorage.app", messagingSenderId:"930046034429", appId:"1:930046034429:web:19c46b173341b361525994" };
 const OWNER = 'aalnhmy176@gmail.com';
@@ -246,10 +249,46 @@ $('out').onclick = () => signOut(auth);
 /* خروج تلقائي بعد 15 دقيقة خمول */
 let idleT; const idle = () => { clearTimeout(idleT); idleT = setTimeout(() => { if (auth.currentUser) { signOut(auth); toast('تم تسجيل الخروج لعدم النشاط'); } }, 15*60*1000); };
 ['click','keydown','touchstart','mousemove'].forEach(ev => addEventListener(ev, idle, {passive:true})); idle();
+
+/* ----- طلبات حذف الحسابات: إشعار فوري + موافقة/رفض ----- */
+let reqRows = [], reqInit = false, reqUnsub = null;
+function beep(){ try { const c = new (window.AudioContext||window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = .2; o.start(); o.stop(c.currentTime + .6); } catch(e){} }
+function alertReq(id, d){
+  beep(); try { navigator.vibrate && navigator.vibrate([300,100,300]); } catch(e){}
+  const nm = d.labName || id; document.title = '(!) طلب حذف — ' + nm;
+  try { if (Notification.permission === 'granted') new Notification('طلب حذف حساب', { body: nm + ' — ' + (d.email||'') }); } catch(e){}
+}
+function renderReqs(){
+  $('reqs').innerHTML = reqRows.length ? '<div class="req"><h2>🔔 طلبات حذف حسابات بانتظار موافقتك (' + reqRows.length + ')</h2>' + reqRows.map(d => `
+    <div style="padding:8px 0;border-top:1px solid #fed7aa" data-id="${esc(d.id)}">
+      <div class="nm">${esc(d.labName || 'بدون اسم')}</div>
+      <div class="meta">البريد: <b dir="ltr">${esc(d.email||'')}</b> · الطلب: <b>${fmt(d.requestedAt)}</b> · نسخة الهاتف: <b>${d.backupAt ? 'تم' : '—'}</b></div>
+      <div class="meta code">${esc(d.id)}</div>
+      <div class="acts"><button class="btn pri" data-r="approved">موافقة</button><button class="btn dng" data-r="rejected">رفض</button></div>
+    </div>`).join('') + '</div>' : '';
+  if (!reqRows.length) document.title = 'إدارة المشتركين';
+}
+function startReqs(){
+  if (reqUnsub) return;
+  reqUnsub = onSnapshot(collection(db,'deletion_requests'), snap => {
+    snap.docChanges().forEach(c => { const d = c.doc.data(); if (reqInit && c.type !== 'removed' && d.status === 'pending') alertReq(c.doc.id, d); });
+    reqInit = true;
+    reqRows = snap.docs.map(x => Object.assign({id:x.id}, x.data())).filter(d => d.status === 'pending');
+    renderReqs();
+  }, fail);
+}
+$('reqs').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-r]'); if (!b) return;
+  const id = b.closest('[data-id]').dataset.id, d = reqRows.find(x => x.id === id), ok = b.dataset.r === 'approved';
+  if (!confirm((ok ? 'الموافقة على حذف حساب «' : 'رفض طلب حذف «') + ((d && d.labName) || id) + '»؟' + (ok ? '\nتأكد بالاتصال بالعميل أنه صاحب الطلب. سيُسمح له بالحذف النهائي لمدة 48 ساعة.' : ''))) return;
+  try { await updateDoc(doc(db,'deletion_requests',id), ok ? {status:'approved', approvedAt:serverTimestamp()} : {status:'rejected', decidedAt:serverTimestamp()}); toast(ok ? 'تمت الموافقة' : 'تم الرفض'); }
+  catch(err){ fail(err); }
+});
+if ('Notification' in window && Notification.permission === 'default') { $('notif').hidden = false; $('notif').onclick = () => Notification.requestPermission().then(() => $('notif').hidden = true); }
 onAuthStateChanged(auth, u => {
   if (u && String(u.email||'').toLowerCase() !== OWNER) { signOut(auth); $('lmsg').textContent='هذا الحساب غير مصرّح له'; return; }
   $('login').hidden = !!u; $('app').hidden = !u;
-  if (u) { $('who').textContent = u.email; load(); }
+  if (u) { $('who').textContent = u.email; load(); startReqs(); } else if (reqUnsub) { reqUnsub(); reqUnsub = null; reqInit = false; reqRows = []; renderReqs(); }
 });
 </script>
 </body>

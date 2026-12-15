@@ -30,6 +30,22 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // طلبات حذف الحسابات: العميل (برمز اشتراكه) ينشئ طلباً، ولا يوافق عليه إلا المالك
+    match /deletion_requests/{code} {
+      allow get: if true;
+      allow list, delete: if isOwner();
+      allow create: if exists(/databases/$(database)/documents/licenses/$(code))
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['status','labName','email','requestedAt','backupAt'])
+        && request.resource.data.requestedAt == request.time;
+      allow update: if isOwner() || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','labName','email','requestedAt','backupAt','doneAt']) && (
+          (resource.data.status == 'pending'  && request.resource.data.status == 'cancelled') ||
+          (resource.data.status == 'approved' && request.resource.data.status == 'done') ||
+          (resource.data.status in ['cancelled','rejected','done'] && request.resource.data.status == 'pending'
+             && request.resource.data.requestedAt == request.time)));
+    }
+
     // بيانات معمل المالك نفسه (المزامنة): أي حساب مسجّل يقرأ (مراجع)، والمالك فقط يكتب ويحذف
     match /lab/{doc} {
       allow read: if signedIn();
