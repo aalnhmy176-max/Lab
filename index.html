@@ -150,6 +150,15 @@
     };
     try { window.__RO = !!(window.LAB_SYNC.firebase.apiKey) && localStorage.getItem('lab_sync_role') === 'reader'; } catch (e) { window.__RO = false; }
     try { if (navigator.storage && navigator.storage.persist) { navigator.storage.persist().catch(function(){}); } } catch (e) {}
+    /* إن كان هذا الجهاز مفعّلاً سابقًا، استخدم مشروع Firebase الخاص بهذا المعمل (معزول تمامًا) بدل المشروع المركزي */
+    try {
+      var _fbc = localStorage.getItem('lab_assigned_fbc');
+      var _own = localStorage.getItem('lab_assigned_owner');
+      if (_fbc) {
+        window.LAB_SYNC.firebase = JSON.parse(_fbc);
+        if (_own) window.LAB_SYNC.ownerEmail = _own;
+      }
+    } catch (e) {}
   </script>
 
   
@@ -641,45 +650,178 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
   <div style="max-width:360px;width:100%;text-align:center;">
     <div style="font-size:20px;font-weight:700;margin-bottom:16px;">تفعيل النظام</div>
     <div id="lic-msg" style="font-size:14px;margin-bottom:14px;color:#cbd5e1;">أدخل كود التفعيل الخاص بمعملك</div>
-    <input id="lic-code" type="text" placeholder="كود التفعيل" style="width:100%;padding:12px;border-radius:10px;border:none;text-align:center;font-size:16px;margin-bottom:10px;color:#0f172a;box-sizing:border-box;" />
-    <button id="lic-btn" style="width:100%;padding:12px;border-radius:10px;border:none;background:#0d9488;color:#fff;font-size:16px;font-weight:700;cursor:pointer;">تفعيل</button>
+
+    <div id="lic-step-code">
+      <input id="lic-code" type="text" placeholder="كود التفعيل" style="width:100%;padding:12px;border-radius:10px;border:none;text-align:center;font-size:16px;margin-bottom:10px;color:#0f172a;box-sizing:border-box;" />
+      <button id="lic-btn" style="width:100%;padding:12px;border-radius:10px;border:none;background:#0d9488;color:#fff;font-size:16px;font-weight:700;cursor:pointer;">تفعيل</button>
+    </div>
+
+    <div id="lic-step-owner" style="display:none;">
+      <input id="lic-own-email" type="email" placeholder="بريدك الإلكتروني (لإدارة النظام)" style="width:100%;padding:12px;border-radius:10px;border:none;text-align:center;font-size:16px;margin-bottom:10px;color:#0f172a;box-sizing:border-box;" />
+      <input id="lic-own-pass" type="password" placeholder="كلمة سر (6 أحرف فأكثر)" style="width:100%;padding:12px;border-radius:10px;border:none;text-align:center;font-size:16px;margin-bottom:10px;color:#0f172a;box-sizing:border-box;" />
+      <button id="lic-own-btn" style="width:100%;padding:12px;border-radius:10px;border:none;background:#0d9488;color:#fff;font-size:16px;font-weight:700;cursor:pointer;">إنشاء حساب المالك</button>
+      <div id="lic-own-toggle" style="margin-top:12px;font-size:13px;color:#94a3b8;cursor:pointer;text-decoration:underline;">لديك حساب بالفعل؟ سجّل الدخول</div>
+    </div>
   </div>
 </div>
 <script type="module">
-  (function(){
+  (async function(){
     const gate = document.getElementById('lic-gate');
     const msg = document.getElementById('lic-msg');
+    const stepCode = document.getElementById('lic-step-code');
+    const stepOwner = document.getElementById('lic-step-owner');
     const input = document.getElementById('lic-code');
     const btn = document.getElementById('lic-btn');
-    const KEY = 'lab_license_ok_v1';
-    try { if (localStorage.getItem(KEY)) { gate.style.display = 'none'; return; } } catch (e) {}
+    const ownEmailEl = document.getElementById('lic-own-email');
+    const ownPassEl = document.getElementById('lic-own-pass');
+    const ownBtn = document.getElementById('lic-own-btn');
+    const ownToggle = document.getElementById('lic-own-toggle');
+    let loginMode = false;
+    ownToggle.addEventListener('click', () => {
+      loginMode = !loginMode;
+      ownBtn.textContent = loginMode ? 'تسجيل الدخول' : 'إنشاء حساب المالك';
+      ownToggle.textContent = loginMode ? 'ليس لديك حساب؟ أنشئ واحدًا جديدًا' : 'لديك حساب بالفعل؟ سجّل الدخول';
+    });
+    const DONE_KEY = 'lab_license_ok_v1';
+    try { if (localStorage.getItem(DONE_KEY)) { gate.style.display = 'none'; return; } } catch (e) {}
 
-    async function check(){
-      const code = (input.value || '').trim();
-      if (!code) { msg.textContent = 'أدخل كود التفعيل'; msg.style.color = '#fda4af'; return; }
-      msg.textContent = 'جارٍ التحقق...'; msg.style.color = '#cbd5e1'; btn.disabled = true;
-      try {
-        const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-        const [{ initializeApp }, { getFirestore, doc, getDoc }] = await Promise.all([
-          import(SDK + 'firebase-app.js'),
-          import(SDK + 'firebase-firestore.js')
-        ]);
-        const app = initializeApp(window.LAB_SYNC.firebase, 'lic-check-' + Date.now());
-        const db = getFirestore(app);
-        const snap = await getDoc(doc(db, 'licenses', code));
-        if (snap.exists() && snap.data().active === true) {
-          try { localStorage.setItem(KEY, code); } catch (e) {}
-          gate.style.display = 'none';
-        } else {
-          msg.textContent = 'كود التفعيل غير صحيح أو غير مُفعّل'; msg.style.color = '#fda4af'; btn.disabled = false;
+    // إعدادات المشروع المركزي (مشروعك الأصلي) — يُستخدم فقط للتحقق من الأكواد وتوزيع المشاريع، وليس لتخزين بيانات أي معمل
+    const CONTROL_FBC = {
+      apiKey: "AIzaSyCzHa6_205WFXJT7SLZaUrs-stnjNoU2v0",
+      authDomain: "dental-lab-2dc84.firebaseapp.com",
+      projectId: "dental-lab-2dc84",
+      storageBucket: "dental-lab-2dc84.firebasestorage.app",
+      messagingSenderId: "930046034429",
+      appId: "1:930046034429:web:19c46b173341b361525994"
+    };
+    const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    let fsMod, appMod, authMod;
+    async function loadMods(){
+      if (fsMod) return;
+      [appMod, fsMod] = await Promise.all([ import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js') ]);
+    }
+    async function loadAuthMod(){
+      if (authMod) return;
+      authMod = await import(SDK + 'firebase-auth.js');
+    }
+    function setMsg(t, bad){ msg.textContent = t; msg.style.color = bad ? '#fda4af' : '#cbd5e1'; }
+    function errCode(e){ return (e && e.code) ? e.code : (e && e.message) ? e.message : 'unknown'; }
+
+    let controlDb = null;
+    function getControlDb(){
+      if (controlDb) return controlDb;
+      const app = appMod.initializeApp(CONTROL_FBC, 'lic-control-' + Date.now());
+      controlDb = fsMod.getFirestore(app);
+      return controlDb;
+    }
+
+    // يحاول حجز أول مشروع فارغ من المخزون وربطه بهذا الكود (مع إعادة محاولة بسيطة عند التزاحم)
+    async function assignProject(db, code){
+      const { collection, query, where, limit, getDocs, runTransaction, doc } = fsMod;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const q = query(collection(db, 'project_pool'), where('assigned', '==', false), limit(1));
+        const avail = await getDocs(q);
+        if (avail.empty) throw new Error('pool-empty');
+        const poolDoc = avail.docs[0];
+        try {
+          const result = await runTransaction(db, async (tx) => {
+            const freshPool = await tx.get(poolDoc.ref);
+            if (!freshPool.exists() || freshPool.data().assigned === true) throw new Error('taken');
+            const cfg = freshPool.data().firebaseConfig;
+            tx.update(poolDoc.ref, { assigned: true, assignedTo: code, assignedAt: new Date().toISOString() });
+            tx.update(doc(db, 'licenses', code), { assignedProjectId: poolDoc.id, assignedConfig: cfg, assignedAt: new Date().toISOString() });
+            return cfg;
+          });
+          return result;
+        } catch (e) {
+          if (String(e && e.message) === 'taken') continue; // جرّب مرة أخرى بمشروع آخر
+          throw e;
         }
+      }
+      throw new Error('pool-empty');
+    }
+
+    async function finishSetup(fbc, ownerEmail){
+      try {
+        localStorage.setItem('lab_assigned_fbc', JSON.stringify(fbc));
+        if (ownerEmail) localStorage.setItem('lab_assigned_owner', ownerEmail);
+        localStorage.setItem(DONE_KEY, '1');
+      } catch (e) {}
+      location.reload();
+    }
+
+    let pendingCode = null, pendingFbc = null;
+
+    async function checkCode(){
+      const code = (input.value || '').trim();
+      if (!code) { setMsg('أدخل كود التفعيل', true); return; }
+      setMsg('جارٍ التحقق...'); btn.disabled = true;
+      try {
+        await loadMods();
+        const db = getControlDb();
+        const { doc, getDoc } = fsMod;
+        const ref = doc(db, 'licenses', code);
+        const snap = await getDoc(ref);
+        if (!snap.exists() || snap.data().active !== true) {
+          setMsg('كود التفعيل غير صحيح أو غير مُفعّل', true); btn.disabled = false; return;
+        }
+        const data = snap.data();
+        let fbc = data.assignedConfig;
+        if (!fbc) {
+          setMsg('جارٍ تجهيز نسخة خاصة بمعملك...');
+          fbc = await assignProject(db, code);
+        }
+        if (data.ownerEmail) {
+          // الإعداد مكتمل من قبل (ربما من جهاز آخر) — فعّل مباشرة
+          await finishSetup(fbc, data.ownerEmail);
+          return;
+        }
+        // ناقص خطوة إنشاء حساب المالك
+        pendingCode = code; pendingFbc = fbc;
+        stepCode.style.display = 'none';
+        stepOwner.style.display = 'block';
+        setMsg('أنشئ حساب المالك الخاص بمعملك (مرة واحدة فقط)');
       } catch (e) {
-        const code = (e && e.code) ? e.code : (e && e.message) ? e.message : 'unknown';
-        msg.textContent = 'خطأ: ' + code; msg.style.color = '#fda4af'; btn.disabled = false;
+        const c = errCode(e);
+        if (c === 'pool-empty') setMsg('لا توجد نسخ متاحة حاليًا، تواصل مع المطوّر', true);
+        else setMsg('خطأ: ' + c, true);
+        btn.disabled = false;
       }
     }
-    btn.addEventListener('click', check);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
+
+    async function createOwner(){
+      const email = (ownEmailEl.value || '').trim();
+      const pass = (ownPassEl.value || '').trim();
+      if (!email || !pass || pass.length < 6) { setMsg('أدخل بريدًا صحيحًا وكلمة سر 6 أحرف فأكثر', true); return; }
+      setMsg('جارٍ إنشاء الحساب...'); ownBtn.disabled = true;
+      try {
+        await loadAuthMod();
+        const ownerApp = appMod.initializeApp(pendingFbc, 'lic-owner-' + Date.now());
+        const auth = authMod.getAuth(ownerApp);
+        if (loginMode) {
+          await authMod.signInWithEmailAndPassword(auth, email, pass);
+        } else {
+          try {
+            await authMod.createUserWithEmailAndPassword(auth, email, pass);
+          } catch (e) {
+            if (errCode(e) === 'auth/email-already-in-use') {
+              await authMod.signInWithEmailAndPassword(auth, email, pass);
+            } else { throw e; }
+          }
+        }
+        const db = getControlDb();
+        const { doc, updateDoc } = fsMod;
+        await updateDoc(doc(db, 'licenses', pendingCode), { ownerEmail: email });
+        await finishSetup(pendingFbc, email);
+      } catch (e) {
+        setMsg('تعذر إنشاء الحساب: ' + errCode(e), true); ownBtn.disabled = false;
+      }
+    }
+
+    btn.addEventListener('click', checkCode);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') checkCode(); });
+    ownBtn.addEventListener('click', createOwner);
+    ownPassEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') createOwner(); });
   })();
 </script>
 <!-- ===== نهاية بوابة التفعيل ===== -->
