@@ -717,11 +717,11 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     // يحاول حجز أول مشروع فارغ من المخزون وربطه بهذا الكود (مع إعادة محاولة بسيطة عند التزاحم)
     async function assignProject(db, code){
-      const { collection, query, where, limit, getDocs, runTransaction, doc } = fsMod;
+      const { collection, query, where, limit, getDocsFromServer, runTransaction, doc } = fsMod;
       for (let attempt = 0; attempt < 6; attempt++) {
         const q = query(collection(db, 'project_pool'), where('assigned', '==', false), limit(1));
-        const avail = await getDocs(q);
-        if (avail.empty) throw new Error('pool-empty');
+        const avail = await getDocsFromServer(q);
+        if (avail.empty) throw new Error('pool-empty-server:' + (db.app.options.projectId || '?'));
         const poolDoc = avail.docs[0];
         try {
           const result = await runTransaction(db, async (tx) => {
@@ -738,7 +738,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           throw e;
         }
       }
-      throw new Error('pool-empty');
+      throw new Error('pool-taken-x6');
     }
 
     async function finishSetup(fbc, ownerEmail){
