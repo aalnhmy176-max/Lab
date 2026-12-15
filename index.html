@@ -683,6 +683,16 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       ownToggle.textContent = loginMode ? 'ليس لديك حساب؟ أنشئ واحدًا جديدًا' : 'لديك حساب بالفعل؟ سجّل الدخول';
     });
     const DONE_KEY = 'lab_license_ok_v1';
+    // رابط المالك: يتخطى التفعيل ويستخدم مشروعك الأصلي (dental-lab-2dc84) وبياناتك الحالية
+    try {
+      if (new URLSearchParams(location.search).get('owner') === 'DL-owner-7Qx29') {
+        localStorage.removeItem('lab_assigned_fbc');
+        localStorage.removeItem('lab_assigned_owner');
+        localStorage.setItem(DONE_KEY, '1');
+        location.replace(location.pathname + location.hash);
+        return;
+      }
+    } catch (e) {}
     try { if (localStorage.getItem(DONE_KEY)) { gate.style.display = 'none'; return; } } catch (e) {}
 
     // إعدادات المشروع المركزي (مشروعك الأصلي) — يُستخدم فقط للتحقق من الأكواد وتوزيع المشاريع، وليس لتخزين بيانات أي معمل
@@ -693,6 +703,15 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       storageBucket: "dental-lab-2dc84.firebasestorage.app",
       messagingSenderId: "930046034429",
       appId: "1:930046034429:web:19c46b173341b361525994"
+    };
+    // مشروع احتياطي يُستخدم إذا كان مخزون project_pool فارغاً (للعميل الأول/التجربة فقط)
+    const FALLBACK_FBC = {
+      apiKey: "AIzaSyCPyPkNKZEMYaw3CJHywLUlkz-0JLCXIvI",
+      authDomain: "dental-lab-2.firebaseapp.com",
+      projectId: "dental-lab-2",
+      storageBucket: "dental-lab-2.firebasestorage.app",
+      messagingSenderId: "180471271573",
+      appId: "1:180471271573:web:d46bdafda21d8c28814b9c"
     };
     const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
     let fsMod, appMod, authMod;
@@ -769,7 +788,13 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         let fbc = data.assignedConfig;
         if (!fbc) {
           setMsg('جارٍ تجهيز نسخة خاصة بمعملك...');
-          fbc = await assignProject(db, code);
+          try {
+            fbc = await assignProject(db, code);
+          } catch (pe) {
+            // المخزون فارغ: استخدم المشروع الاحتياطي بدل إيقاف التفعيل
+            if (String(pe && pe.message).indexOf('pool-') === 0) { fbc = FALLBACK_FBC; }
+            else { throw pe; }
+          }
         }
         if (data.ownerEmail) {
           // الإعداد مكتمل من قبل (ربما من جهاز آخر) — فعّل مباشرة
