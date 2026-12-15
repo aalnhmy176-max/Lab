@@ -674,7 +674,8 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           msg.textContent = 'كود التفعيل غير صحيح أو غير مُفعّل'; msg.style.color = '#fda4af'; btn.disabled = false;
         }
       } catch (e) {
-        msg.textContent = 'تعذر الاتصال بالإنترنت، تأكد من الشبكة وحاول مرة أخرى'; msg.style.color = '#fda4af'; btn.disabled = false;
+        const code = (e && e.code) ? e.code : (e && e.message) ? e.message : 'unknown';
+        msg.textContent = 'خطأ: ' + code; msg.style.color = '#fda4af'; btn.disabled = false;
       }
     }
     btn.addEventListener('click', check);
