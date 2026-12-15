@@ -1,7 +1,7 @@
 /* Service Worker - نظام المعمل. غيّر رقم VERSION عند كل تحديث للتطبيق ليحدّث الأجهزة. */
-const VERSION = 'lab-pwa-v19';
+const VERSION = 'lab-pwa-v20';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
-  './icon-maskable-512.png', './apple-touch-icon.png', './favicon.svg', './tailwind.js'];
+  './icon-maskable-512.png', './apple-touch-icon.png', './favicon.svg', './tailwind.js', './security-guard.js'];
 const CDN_URLS = ['https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap'];
 const CDN_HOSTS = ['cdn.tailwindcss.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.gstatic.com'];
 const INDEX_URL = new URL('./index.html', self.registration.scope).href;

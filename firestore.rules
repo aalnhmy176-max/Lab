@@ -1,0 +1,53 @@
+rules_version = '2';
+// ============================================================================
+//  (1) المشروع المركزي (dental-lab-2dc84) — انسخ هذا الجزء في Firebase > Firestore > Rules
+// ============================================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    // الأفضل لاحقًا استبدال البريد بـ UID المالك: request.auth.uid == 'PUT_OWNER_UID'
+    function isOwner() { return signedIn() && request.auth.token.email == 'aalnhmy176@gmail.com'; }
+
+    match /licenses/{code} {
+      // العميل يقرأ مستنده فقط إن عرف الكود (لا يمكنه سرد كل المشتركين)
+      allow get: if true;
+      allow list: if isOwner();
+      allow create, delete: if isOwner();
+      allow update: if isOwner() || (
+        // العميل يُسمح له فقط بـ: lastSeen (وقت السيرفر)، بدء التجربة مرة واحدة، ربط بريد المالك مرة واحدة
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen', 'trialStart', 'ownerEmail']) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSeen']) || request.resource.data.lastSeen == request.time) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['trialStart']) || !('trialStart' in resource.data)) &&
+        (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerEmail']) || !('ownerEmail' in resource.data))
+      );
+    }
+
+    // سجل طلبات حذف الحسابات (للمراجعة) — يكتب فيه العميل ولا يقرؤه إلا المالك
+    match /deletion_log/{id} {
+      allow create: if signedIn() && request.resource.data.email == request.auth.token.email;
+      allow read: if isOwner();
+      allow update, delete: if false;
+    }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
+
+// ============================================================================
+//  (2) مشروع Firebase الخاص بكل معمل (قالب) — استبدل البريدين ثم الصق في مشروع المعمل
+//  ملاحظة: عطّل "السماح بإنشاء حسابات جديدة" أو استخدم قائمة البريد المسموح كما بالأسفل
+// ============================================================================
+// service cloud.firestore {
+//   match /databases/{database}/documents {
+//     function signedIn() { return request.auth != null; }
+//     function isLabOwner()  { return signedIn() && request.auth.token.email == 'LAB_OWNER@example.com'; }
+//     function isLabReader() { return signedIn() && request.auth.token.email in ['LAB_OWNER@example.com', 'READER1@example.com']; }
+//     match /lab/{doc} {
+//       allow read:  if isLabReader();
+//       allow write: if isLabOwner();
+//       allow delete: if isLabOwner();   // يلزم لخاصية حذف الحساب
+//     }
+//     match /{document=**} { allow read, write: if false; }
+//   }
+// }
