@@ -683,17 +683,8 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       ownToggle.textContent = loginMode ? 'ليس لديك حساب؟ أنشئ واحدًا جديدًا' : 'لديك حساب بالفعل؟ سجّل الدخول';
     });
     const DONE_KEY = 'lab_license_ok_v1';
-    // رابط المالك: يتخطى التفعيل ويستخدم مشروعك الأصلي (dental-lab-2dc84) وبياناتك الحالية
-    try {
-      if (new URLSearchParams(location.search).get('owner') === 'DL-owner-7Qx29') {
-        localStorage.removeItem('lab_assigned_fbc');
-        localStorage.removeItem('lab_assigned_owner');
-        localStorage.setItem(DONE_KEY, '1');
-        location.replace(location.pathname + location.hash);
-        return;
-      }
-    } catch (e) {}
-    try { if (localStorage.getItem(DONE_KEY)) { gate.style.display = 'none'; return; } } catch (e) {}
+    let alreadyDone = false;
+    try { if (localStorage.getItem(DONE_KEY)) { gate.style.display = 'none'; alreadyDone = true; } } catch (e) {}
 
     // إعدادات المشروع المركزي (مشروعك الأصلي) — يُستخدم فقط للتحقق من الأكواد وتوزيع المشاريع، وليس لتخزين بيانات أي معمل
     const CONTROL_FBC = {
@@ -703,15 +694,6 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       storageBucket: "dental-lab-2dc84.firebasestorage.app",
       messagingSenderId: "930046034429",
       appId: "1:930046034429:web:19c46b173341b361525994"
-    };
-    // مشروع احتياطي يُستخدم إذا كان مخزون project_pool فارغاً (للعميل الأول/التجربة فقط)
-    const FALLBACK_FBC = {
-      apiKey: "AIzaSyCPyPkNKZEMYaw3CJHywLUlkz-0JLCXIvI",
-      authDomain: "dental-lab-2.firebaseapp.com",
-      projectId: "dental-lab-2",
-      storageBucket: "dental-lab-2.firebasestorage.app",
-      messagingSenderId: "180471271573",
-      appId: "1:180471271573:web:d46bdafda21d8c28814b9c"
     };
     const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
     let fsMod, appMod, authMod;
@@ -734,36 +716,11 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       return controlDb;
     }
 
-    // يحاول حجز أول مشروع فارغ من المخزون وربطه بهذا الكود (مع إعادة محاولة بسيطة عند التزاحم)
-    async function assignProject(db, code){
-      const { collection, query, where, limit, getDocsFromServer, runTransaction, doc } = fsMod;
-      for (let attempt = 0; attempt < 6; attempt++) {
-        const q = query(collection(db, 'project_pool'), where('assigned', '==', false), limit(1));
-        const avail = await getDocsFromServer(q);
-        if (avail.empty) throw new Error('pool-empty-server:' + (db.app.options.projectId || '?'));
-        const poolDoc = avail.docs[0];
-        try {
-          const result = await runTransaction(db, async (tx) => {
-            const freshPool = await tx.get(poolDoc.ref);
-            if (!freshPool.exists() || freshPool.data().assigned === true) throw new Error('taken');
-            const cfg = freshPool.data().firebaseConfig;
-            tx.update(poolDoc.ref, { assigned: true, assignedTo: code, assignedAt: new Date().toISOString() });
-            tx.update(doc(db, 'licenses', code), { assignedProjectId: poolDoc.id, assignedConfig: cfg, assignedAt: new Date().toISOString() });
-            return cfg;
-          });
-          return result;
-        } catch (e) {
-          if (String(e && e.message) === 'taken') continue; // جرّب مرة أخرى بمشروع آخر
-          throw e;
-        }
-      }
-      throw new Error('pool-taken-x6');
-    }
-
     async function finishSetup(fbc, ownerEmail){
       try {
         localStorage.setItem('lab_assigned_fbc', JSON.stringify(fbc));
         if (ownerEmail) localStorage.setItem('lab_assigned_owner', ownerEmail);
+        if (curCode) localStorage.setItem('lab_license_code', curCode);
         localStorage.setItem(DONE_KEY, '1');
       } catch (e) {}
       location.reload();
@@ -771,47 +728,146 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     let pendingCode = null, pendingFbc = null;
 
+    // ===== أدوات الحماية =====
+    async function sha256Hex(t){
+      const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+      return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
+    }
+    // بصمة كود المالك (الكود نفسه غير موجود هنا، ولا يمكن استخراجه منها)
+    const OWNER_HASH = '09d41429b27f1ba5e21678e547456c1d1238982906af7084e9a2a5f76185a19e';
+    let curCode = null;
+    // قفل مؤقت (5 دقائق) بعد 5 محاولات فاشلة على هذا الجهاز
+    function lockLeft(){ try { return Math.max(0, (+localStorage.getItem('lab_lic_lock') || 0) - Date.now()); } catch (e) { return 0; } }
+    function noteFail(){
+      try {
+        const n = (+localStorage.getItem('lab_lic_fails') || 0) + 1;
+        if (n >= 5) { localStorage.setItem('lab_lic_lock', String(Date.now() + 5 * 60 * 1000)); localStorage.setItem('lab_lic_fails', '0'); }
+        else localStorage.setItem('lab_lic_fails', String(n));
+      } catch (e) {}
+    }
+    function clearFails(){ try { localStorage.removeItem('lab_lic_fails'); } catch (e) {} }
+
+    // ===== النسخة التجريبية: الوقت يُحسب من سيرفر Firebase وليس من ساعة الجهاز =====
+    const DAY = 86400000;
+    // يسجّل بداية التجربة (مرة واحدة لكل كود) ثم يقرأ وقت السيرفر الحالي عبر serverTimestamp
+    async function trialStatus(db, code){
+      const { doc, getDocFromServer, updateDoc, serverTimestamp } = fsMod;
+      const ref = doc(db, 'licenses', code);
+      let d = (await getDocFromServer(ref)).data();
+      const upd = { lastSeen: serverTimestamp() };
+      if (!d.trialStart) upd.trialStart = serverTimestamp();
+      await updateDoc(ref, upd);
+      d = (await getDocFromServer(ref)).data();
+      const start = d.trialStart.toMillis(), now = d.lastSeen.toMillis();
+      const total = (Number(d.trialDays) || 14) * DAY;
+      const left = start + total - now;
+      return { expired: left <= 0, daysLeft: Math.max(0, Math.ceil(left / DAY)), expiresAt: start + total, now: now };
+    }
+    function showTrialBanner(days){
+      let b = document.getElementById('lic-trial-banner');
+      if (!b) {
+        b = document.createElement('div'); b.id = 'lic-trial-banner';
+        b.style.cssText = 'position:fixed;bottom:10px;left:10px;z-index:9998;background:#f59e0b;color:#1f2937;font:700 12px Cairo,sans-serif;padding:6px 12px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none;direction:rtl;';
+        document.body.appendChild(b);
+      }
+      b.textContent = 'نسخة تجريبية: باقي ' + days + ' يوم';
+    }
+    function hideTrialBanner(){ const b = document.getElementById('lic-trial-banner'); if (b) b.remove(); }
+    function saveTrial(exp, now){
+      try { localStorage.setItem('lab_trial_exp', String(exp)); localStorage.setItem('lab_trial_seen', String(Math.max(now, +localStorage.getItem('lab_trial_seen') || 0))); } catch (e) {}
+    }
+    // إيقاف مع إلغاء التفعيل من هذا الجهاز (ترخيص موقوف أو انتهت التجربة)
+    function revoke(m){
+      try { ['lab_assigned_fbc', 'lab_assigned_owner', 'lab_license_ok_v1', 'lab_license_code', 'lab_trial_exp', 'lab_trial_seen'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+      hideTrialBanner();
+      stepOwner.style.display = 'none'; stepCode.style.display = 'block'; btn.disabled = false;
+      gate.style.display = 'flex'; setMsg(m, true);
+    }
+    // إيقاف مؤقت بدون إلغاء التفعيل (عند عدم وجود اتصال)
+    function block(m){
+      hideTrialBanner();
+      stepOwner.style.display = 'none'; stepCode.style.display = 'none';
+      gate.style.display = 'flex'; setMsg(m, true);
+    }
+    // بدون اتصال: نعتمد آخر تاريخ انتهاء محفوظ ونكشف تلاعب الساعة
+    function offlineTrialCheck(){
+      let exp = 0, seen = 0;
+      try { exp = +localStorage.getItem('lab_trial_exp') || 0; seen = +localStorage.getItem('lab_trial_seen') || 0; } catch (e) {}
+      if (!exp) return;
+      const now = Date.now();
+      if (now < seen - 3600000) { block('الوقت على جهازك غير صحيح. صحّحه ثم أعد فتح النظام'); return; }
+      if (now > exp) { block('انتهت الفترة التجريبية. للاشتراك تواصل مع المطوّر'); return; }
+      try { localStorage.setItem('lab_trial_seen', String(Math.max(seen, now))); } catch (e) {}
+      showTrialBanner(Math.max(1, Math.ceil((exp - now) / DAY)));
+    }
+
     async function checkCode(){
-      const code = (input.value || '').trim();
-      if (!code) { setMsg('أدخل كود التفعيل', true); return; }
+      const raw = (input.value || '').trim();
+      if (!raw) { setMsg('أدخل كود التفعيل', true); return; }
+      const left = lockLeft();
+      if (left > 0) { setMsg('محاولات كثيرة. حاول بعد ' + Math.ceil(left / 60000) + ' دقيقة', true); return; }
       setMsg('جارٍ التحقق...'); btn.disabled = true;
       try {
+        // 1) كود المالك: يُتحقق منه محليًا بالبصمة، ويفتح مشروعك الأصلي وبياناتك
+        const h = await sha256Hex('DL1|' + raw.toUpperCase());
+        if (h === OWNER_HASH) {
+          try {
+            localStorage.removeItem('lab_assigned_fbc'); localStorage.removeItem('lab_assigned_owner'); localStorage.removeItem('lab_license_code'); localStorage.removeItem('lab_trial_exp'); localStorage.removeItem('lab_trial_seen');
+            localStorage.setItem(DONE_KEY, '1');
+          } catch (e) {}
+          clearFails(); location.reload(); return;
+        }
+        // 2) كود عميل: يُقرأ من مجموعة licenses (الكود نفسه هو اسم المستند)
         await loadMods();
         const db = getControlDb();
         const { doc, getDoc } = fsMod;
-        const ref = doc(db, 'licenses', code);
-        const snap = await getDoc(ref);
+        const snap = await getDoc(doc(db, 'licenses', raw));
         if (!snap.exists() || snap.data().active !== true) {
-          setMsg('كود التفعيل غير صحيح أو غير مُفعّل', true); btn.disabled = false; return;
+          noteFail(); setMsg('كود التفعيل غير صحيح أو غير مُفعّل', true); btn.disabled = false; return;
         }
         const data = snap.data();
-        let fbc = data.assignedConfig;
-        if (!fbc) {
-          setMsg('جارٍ تجهيز نسخة خاصة بمعملك...');
-          try {
-            fbc = await assignProject(db, code);
-          } catch (pe) {
-            // المخزون فارغ: استخدم المشروع الاحتياطي بدل إيقاف التفعيل
-            if (String(pe && pe.message).indexOf('pool-') === 0) { fbc = FALLBACK_FBC; }
-            else { throw pe; }
-          }
+        let fbc = data.assignedConfig || null;
+        if (!fbc && data.cfgJson) { try { fbc = JSON.parse(data.cfgJson); } catch (e) {} }
+        if (!fbc || !fbc.apiKey || !fbc.projectId) {
+          setMsg('هذا الكود غير مربوط بمشروع بعد، تواصل مع المطوّر', true); btn.disabled = false; return;
         }
-        if (data.ownerEmail) {
-          // الإعداد مكتمل من قبل (ربما من جهاز آخر) — فعّل مباشرة
-          await finishSetup(fbc, data.ownerEmail);
-          return;
+        clearFails(); curCode = raw;
+        if (data.trial === true) {
+          const st = await trialStatus(db, raw);
+          if (st.expired) { setMsg('انتهت الفترة التجريبية. للاشتراك تواصل مع المطوّر', true); btn.disabled = false; return; }
+          saveTrial(st.expiresAt, st.now);
         }
-        // ناقص خطوة إنشاء حساب المالك
-        pendingCode = code; pendingFbc = fbc;
+        if (data.ownerEmail) { await finishSetup(fbc, data.ownerEmail); return; }
+        pendingCode = raw; pendingFbc = fbc;
         stepCode.style.display = 'none';
         stepOwner.style.display = 'block';
         setMsg('أنشئ حساب المالك الخاص بمعملك (مرة واحدة فقط)');
       } catch (e) {
-        const c = errCode(e);
-        if (c === 'pool-empty') setMsg('لا توجد نسخ متاحة حاليًا، تواصل مع المطوّر', true);
-        else setMsg('خطأ: ' + c, true);
+        setMsg('خطأ: ' + errCode(e), true);
         btn.disabled = false;
       }
+    }
+
+    // إعادة التحقق من الترخيص عند كل فتح: إيقاف عن بُعد + انتهاء التجربة
+    async function recheck(){
+      let code = null;
+      try { code = localStorage.getItem('lab_license_code'); } catch (e) {}
+      if (!code) return;
+      try {
+        await loadMods();
+        const db = getControlDb();
+        const snap = await fsMod.getDocFromServer(fsMod.doc(db, 'licenses', code));
+        if (!snap.exists() || snap.data().active !== true) { revoke('تم إيقاف هذا الترخيص، تواصل مع المطوّر'); return; }
+        if (snap.data().trial === true) {
+          const st = await trialStatus(db, code);
+          if (st.expired) { revoke('انتهت الفترة التجريبية. للاشتراك تواصل مع المطوّر'); return; }
+          saveTrial(st.expiresAt, st.now);
+          showTrialBanner(st.daysLeft);
+        } else {
+          try { localStorage.removeItem('lab_trial_exp'); localStorage.removeItem('lab_trial_seen'); } catch (e) {}
+          hideTrialBanner();
+        }
+      } catch (e) { offlineTrialCheck(); }
     }
 
     async function createOwner(){
@@ -847,6 +903,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') checkCode(); });
     ownBtn.addEventListener('click', createOwner);
     ownPassEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') createOwner(); });
+    if (alreadyDone) recheck();
   })();
 </script>
 <!-- ===== نهاية بوابة التفعيل ===== -->
