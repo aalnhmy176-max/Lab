@@ -201,9 +201,11 @@ function genCode(){
 }
 // يقبل JSON أو كود firebaseConfig كما يظهر في Firebase
 function parseCfg(t){
-  const a=t.indexOf('{'), b=t.lastIndexOf('}');
-  if (a<0||b<a) throw new Error('الصق إعدادات Firebase كاملة');
-  let s=t.slice(a,b+1).replace(/\/\/.*$/gm,'').replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g,'$1"$2":').replace(/,\s*}/g,'}');
+  const k=t.indexOf('apiKey');
+  if (k<0) throw new Error('الصق إعدادات Firebase كاملة (يجب أن تحتوي apiKey)');
+  const a=t.lastIndexOf('{',k), b=t.indexOf('}',k);
+  if (a<0||b<0) throw new Error('الصق إعدادات Firebase كاملة');
+  let s=t.slice(a,b+1).replace(/(^|\s)\/\/.*$/gm,'$1').replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g,'$1"$2":').replace(/,\s*}/g,'}');
   const o=JSON.parse(s);
   if (!o.apiKey||!o.projectId||!o.appId) throw new Error('الإعدادات ناقصة (apiKey / projectId / appId)');
   return o;
