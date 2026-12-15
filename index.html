@@ -664,6 +664,8 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     </div>
   </div>
 </div>
+<!-- إخفاء فوري لشاشة التفعيل إذا كان الجهاز مفعّلاً (يمنع وميضها أثناء تحميل الصفحة) -->
+<script>try{if(localStorage.getItem('lab_license_ok_v1'))document.getElementById('lic-gate').style.display='none';}catch(e){}</script>
 <script type="module">
   (async function(){
     const gate = document.getElementById('lic-gate');
@@ -2166,6 +2168,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
             <button onclick="syncPull()" class="bg-white text-slate-700 border border-slate-300 font-bold py-2 rounded-xl text-[11px] active:scale-95">تنزيل نسخة السحابة</button>
             <button onclick="syncForcePush()" class="bg-white text-slate-700 border border-slate-300 font-bold py-2 rounded-xl text-[11px] active:scale-95">رفع بيانات هذا الجهاز</button>
           </div>
+          <button onclick="syncDeleteAccount()" class="w-full bg-white text-rose-700 border border-rose-300 font-bold py-2 rounded-xl text-[11px] active:scale-95"><i class="ph-bold ph-trash"></i> حذف الحساب وكل بياناته نهائياً</button>
           <div class="text-[10px] text-slate-500 leading-5">كل تعديل تجريه يصل المراجع خلال ثوانٍ. المراجع يعرض ويطبع الكشوف ويرسل الرسائل دون أي تعديل. تُدار حسابات المراجعين من لوحة Firebase.</div>
         </div>
 
@@ -8937,7 +8940,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const OWNER = String(CFG.ownerEmail || '').trim().toLowerCase();
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const DKEY = 'dental_lab_pro_v4', SKEY = 'lab_sync_state', RKEY = 'lab_sync_role';
+  const DKEY = 'dental_lab_pro_v4', SKEY = 'lab_sync_state', RKEY = 'lab_sync_role', DELKEY = 'lab_del_pending';
   const CHUNK = 500000;
   const S = {
     sdk: false, ready: false, role: null, user: null, remote: null, snapSeen: false,
@@ -9102,6 +9105,7 @@ window.addEventListener('DOMContentLoaded', () => {
     else hideOv();
     S.ready = true;
     startListen();
+    if (S.role === 'owner') checkDeleteLink();
   }
 
   /* ---------- الأدوار ---------- */
@@ -9268,7 +9272,7 @@ window.addEventListener('DOMContentLoaded', () => {
     schedulePush(2500);
   };
   async function push(force) {
-    if (S.role !== 'owner' || S.localOnly || !S.user) return;
+    if (S.role !== 'owner' || S.localOnly || !S.user || S.deleting) return;
     if (!force && (S.blocked || !S.snapSeen || !S.remote)) return;
     if (S.pushing) { S.again = true; return; }
     S.pushing = true;
@@ -9340,6 +9344,80 @@ window.addEventListener('DOMContentLoaded', () => {
         location.reload();
       });
   };
+
+  /* ===== حذف الحساب نهائياً: تأكيد برابط يُرسل للبريد (إعادة مصادقة) ثم حذف بيانات السحابة ثم حساب Firebase ===== */
+  function delErr(e) {
+    const c = (e && e.code) || '';
+    if (/operation-not-allowed/.test(c)) return 'فعّل «Email link» من Firebase ← Authentication ← Sign-in method ← Email/Password';
+    if (/unauthorized-continue-uri|invalid-continue-uri/.test(c)) return 'أضف دومين الموقع في Firebase ← Authentication ← Settings ← Authorized domains';
+    if (/too-many-requests/.test(c)) return 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة';
+    if (/network/.test(c)) return 'تعذر الاتصال بالإنترنت';
+    return 'تعذر التنفيذ' + (c ? ' (' + c + ')' : (e && e.message ? ': ' + e.message : ''));
+  }
+  window.syncDeleteAccount = function () {
+    if (S.role !== 'owner' || !S.auth || !S.auth.currentUser) { toast('هذه الميزة لمالك الحساب فقط', 'error'); return; }
+    try { closeModal('settings-modal'); } catch (e) {}
+    askConfirmation('حذف الحساب نهائياً',
+      'سيتم حذف حسابك وكل بياناتك من السحابة بشكل نهائي ولا يمكن التراجع. صدّر نسخة احتياطية قبل المتابعة. بعد التأكيد سنرسل رابط تحقق إلى بريدك لإكمال الحذف.',
+      async () => {
+        const w = prompt('للتأكيد اكتب كلمة: حذف');
+        if (String(w || '').trim() !== 'حذف') { toast('تم الإلغاء'); return; }
+        try {
+          const user = S.auth.currentUser;
+          if (!user || !user.email) throw new Error('no-user');
+          await S.Au.sendSignInLinkToEmail(S.auth, user.email, { url: location.origin + location.pathname, handleCodeInApp: true });
+          try { localStorage.setItem(DELKEY, JSON.stringify({ email: user.email, ts: Date.now() })); } catch (e) {}
+          alert('أرسلنا رابط التحقق إلى: ' + user.email + '\nافتحه من نفس هذا الجهاز والمتصفح خلال 15 دقيقة لإكمال الحذف.\nتفقد البريد المزعج (Spam) إن لم يصل.');
+        } catch (e) { toast(delErr(e), 'error'); }
+      });
+  };
+  function checkDeleteLink() {
+    let pend = null;
+    try { pend = JSON.parse(localStorage.getItem(DELKEY) || 'null'); } catch (e) {}
+    if (!pend) return;
+    const fresh = Date.now() - pend.ts <= 15 * 60 * 1000;
+    let isLink = false;
+    try { isLink = S.Au.isSignInWithEmailLink(S.auth, location.href); } catch (e) {}
+    if (!isLink) { if (!fresh) { try { localStorage.removeItem(DELKEY); } catch (e) {} } return; }
+    const link = location.href;
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}
+    try { localStorage.removeItem(DELKEY); } catch (e) {}
+    if (!fresh) { toast('انتهت صلاحية طلب الحذف، أعد المحاولة من الإعدادات', 'error'); return; }
+    if (String(pend.email || '').toLowerCase() !== String((S.user && S.user.email) || '').toLowerCase()) { toast('البريد لا يطابق الحساب المسجّل حالياً', 'error'); return; }
+    askConfirmation('تأكيد الحذف النهائي',
+      'تم التحقق من بريدك. بالضغط على تأكيد سيُحذف حسابك وكل بياناتك في السحابة نهائياً.',
+      () => runDelete(link));
+  }
+  async function runDelete(link) {
+    showOv('loading', 'حذف الحساب', 'جارٍ التحقق وحذف البيانات... لا تغلق الصفحة');
+    try {
+      const user = S.auth.currentUser;
+      const cred = S.Au.EmailAuthProvider.credentialWithLink(user.email, link);
+      await S.Au.reauthenticateWithCredential(user, cred);
+      S.deleting = true; stopListen(); try { clearTimeout(S.timer); } catch (e) {}
+      const { collection, getDocsFromServer, writeBatch } = S.F;
+      const snap = await getDocsFromServer(collection(S.db, 'lab'));
+      for (let i = 0; i < snap.docs.length; i += 400) {
+        const b = writeBatch(S.db);
+        snap.docs.slice(i, i + 400).forEach(d => b.delete(d.ref));
+        await b.commit();
+      }
+      await S.Au.deleteUser(S.auth.currentUser);
+      // تنظيف الجهاز وإلغاء التفعيل
+      try { await S.F.terminate(S.db); await S.F.clearIndexedDbPersistence(S.db); } catch (e) {}
+      try { [DKEY, SKEY, RKEY, DELKEY, 'dental_lab_export_meta_v1', 'dental_lab_cloud_cfg', 'lab_sync_init', 'lab_sync_owner',
+        'lab_assigned_fbc', 'lab_assigned_owner', 'lab_license_ok_v1', 'lab_license_code', 'lab_trial_exp', 'lab_trial_seen'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+      try { indexedDB.deleteDatabase('lab_safety_mirror'); } catch (e) {}
+      try { if (window.LabStore) window.LabStore.drop(); } catch (e) {}
+      showOv('loading', 'تم الحذف', 'تم حذف حسابك وبياناتك نهائياً');
+      setTimeout(() => location.reload(), 2000);
+    } catch (e) {
+      S.deleting = false;
+      hideOv();
+      toast(delErr(e), 'error');
+      setTimeout(() => location.reload(), 2500);
+    }
+  }
 
   boot();
 })();
