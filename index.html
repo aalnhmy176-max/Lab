@@ -149,6 +149,7 @@
       ownerEmail: "aalnhmy176@gmail.com"   // بريد المالك (الوحيد الذي يكتب). أي حساب آخر = مراجع للقراءة فقط
     };
     try { window.__RO = !!(window.LAB_SYNC.firebase.apiKey) && localStorage.getItem('lab_sync_role') === 'reader'; } catch (e) { window.__RO = false; }
+    try { if (navigator.storage && navigator.storage.persist) { navigator.storage.persist().catch(function(){}); } } catch (e) {}
   </script>
 
   
@@ -635,6 +636,52 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 </style>
 </head>
 <body class="text-slate-800 antialiased select-none sm:select-auto">
+<!-- ===== بوابة تفعيل النظام (مستقلة عن كود المزامنة الحالي) ===== -->
+<div id="lic-gate" style="position:fixed;inset:0;z-index:999999;background:#0f172a;color:#fff;display:flex;align-items:center;justify-content:center;font-family:Cairo,sans-serif;direction:rtl;padding:20px;">
+  <div style="max-width:360px;width:100%;text-align:center;">
+    <div style="font-size:20px;font-weight:700;margin-bottom:16px;">تفعيل النظام</div>
+    <div id="lic-msg" style="font-size:14px;margin-bottom:14px;color:#cbd5e1;">أدخل كود التفعيل الخاص بمعملك</div>
+    <input id="lic-code" type="text" placeholder="كود التفعيل" style="width:100%;padding:12px;border-radius:10px;border:none;text-align:center;font-size:16px;margin-bottom:10px;color:#0f172a;box-sizing:border-box;" />
+    <button id="lic-btn" style="width:100%;padding:12px;border-radius:10px;border:none;background:#0d9488;color:#fff;font-size:16px;font-weight:700;cursor:pointer;">تفعيل</button>
+  </div>
+</div>
+<script type="module">
+  (function(){
+    const gate = document.getElementById('lic-gate');
+    const msg = document.getElementById('lic-msg');
+    const input = document.getElementById('lic-code');
+    const btn = document.getElementById('lic-btn');
+    const KEY = 'lab_license_ok_v1';
+    try { if (localStorage.getItem(KEY)) { gate.style.display = 'none'; return; } } catch (e) {}
+
+    async function check(){
+      const code = (input.value || '').trim();
+      if (!code) { msg.textContent = 'أدخل كود التفعيل'; msg.style.color = '#fda4af'; return; }
+      msg.textContent = 'جارٍ التحقق...'; msg.style.color = '#cbd5e1'; btn.disabled = true;
+      try {
+        const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
+        const [{ initializeApp }, { getFirestore, doc, getDoc }] = await Promise.all([
+          import(SDK + 'firebase-app.js'),
+          import(SDK + 'firebase-firestore.js')
+        ]);
+        const app = initializeApp(window.LAB_SYNC.firebase, 'lic-check-' + Date.now());
+        const db = getFirestore(app);
+        const snap = await getDoc(doc(db, 'licenses', code));
+        if (snap.exists() && snap.data().active === true) {
+          try { localStorage.setItem(KEY, code); } catch (e) {}
+          gate.style.display = 'none';
+        } else {
+          msg.textContent = 'كود التفعيل غير صحيح أو غير مُفعّل'; msg.style.color = '#fda4af'; btn.disabled = false;
+        }
+      } catch (e) {
+        msg.textContent = 'تعذر الاتصال بالإنترنت، تأكد من الشبكة وحاول مرة أخرى'; msg.style.color = '#fda4af'; btn.disabled = false;
+      }
+    }
+    btn.addEventListener('click', check);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') check(); });
+  })();
+</script>
+<!-- ===== نهاية بوابة التفعيل ===== -->
 
   <!-- ==================== شاشة قفل التطبيق (PIN + بصمة) ==================== -->
   <div id="lock-screen" role="dialog" aria-modal="true" aria-label="شاشة القفل" dir="rtl">
