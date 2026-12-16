@@ -1078,25 +1078,10 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
             <div class="text-[11px] text-slate-400 mt-0.5"><span id="dash-suppliers-count">0</span> مورد مسجل</div>
           </div>
 
-          <div onclick="switchTab('cases')" class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-3 active:scale-[0.98] transition cursor-pointer">
-            <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
-              <i class="ph-fill ph-folder-open text-xl"></i>
-            </div>
-            <div>
-              <div class="text-[11px] text-slate-500">إجمالي الحالات</div>
-              <div id="dash-total-cases" class="text-base font-extrabold text-slate-800">0 حالة</div>
-            </div>
-          </div>
-
-          <div onclick="switchTab('statements')" class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-3 active:scale-[0.98] transition cursor-pointer">
-            <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center shrink-0">
-              <i class="ph-fill ph-tooth text-xl"></i>
-            </div>
-            <div>
-              <div class="text-[11px] text-slate-500">إجمالي الأسنان المنجزة</div>
-              <div id="dash-total-teeth" class="text-base font-extrabold text-teal-700">0 سن</div>
-            </div>
-          </div>
+          <div id="dash-custom-stats" class="contents"></div>
+          <button type="button" onclick="dsOpen()" class="col-span-2 flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-500 bg-white/70 border border-dashed border-slate-300 rounded-xl py-2 active:scale-[0.98] transition">
+            <i class="ph-bold ph-sliders-horizontal"></i> تخصيص إحصائيات الرئيسية
+          </button>
         </div>
 
         <!-- اختصارات سريعة -->
@@ -1748,6 +1733,60 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
   </div>
 
   <!-- 2. نافذة إضافة / تعديل صنف تركيبة مرمّز (Item Modal) -->
+  <!-- نافذة تخصيص إحصائيات الرئيسية -->
+  <div id="dash-stats-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+    <div class="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
+        <h3 id="ds-title" class="font-bold text-base text-slate-800">تخصيص إحصائيات الرئيسية</h3>
+        <button type="button" onclick="closeModal('dash-stats-modal')" class="p-1.5 rounded-xl bg-slate-100 text-slate-500"><i class="ph-bold ph-x"></i></button>
+      </div>
+
+      <div id="ds-list-view">
+        <div id="ds-list" class="space-y-2"></div>
+        <button type="button" onclick="dsEdit(-1)" class="w-full mt-3 bg-dental-600 text-white font-bold py-3 rounded-2xl shadow-sm active:scale-95 transition flex items-center justify-center gap-1.5">
+          <i class="ph-bold ph-plus"></i> إضافة بطاقة جديدة
+        </button>
+        <button type="button" onclick="dsReset()" class="w-full mt-2 text-xs font-bold text-slate-500 py-2">استعادة الافتراضي</button>
+      </div>
+
+      <div id="ds-edit-view" class="hidden space-y-3.5">
+        <input type="hidden" id="ds-idx" />
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">اسم البطاقة</label>
+          <input type="text" id="ds-name" placeholder="مثال: حالات شهر {الشهر}" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-dental-600" />
+          <p class="text-[10px] text-slate-400 mt-1">اكتب <b>{الشهر}</b> داخل الاسم ليتبدّل تلقائياً باسم الشهر المختار (مثل: حالات شهر ديسمبر 2026). اتركه فارغاً لاسم تلقائي.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">ماذا تعرض البطاقة؟</label>
+          <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-2xl" id="ds-metric-seg">
+            <button type="button" data-v="cases" onclick="dsSetMetric('cases')" class="py-2 rounded-xl text-xs font-bold">عدد الحالات</button>
+            <button type="button" data-v="teeth" onclick="dsSetMetric('teeth')" class="py-2 rounded-xl text-xs font-bold">عدد الأسنان</button>
+            <button type="button" data-v="both" onclick="dsSetMetric('both')" class="py-2 rounded-xl text-xs font-bold">الاثنان معاً</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">الفترة</label>
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-2xl" id="ds-period-seg">
+            <button type="button" data-v="all" onclick="dsSetPeriod('all')" class="py-2 rounded-xl text-xs font-bold">كل الفترات</button>
+            <button type="button" data-v="month" onclick="dsSetPeriod('month')" class="py-2 rounded-xl text-xs font-bold">حسب الشهر</button>
+          </div>
+          <div id="ds-month-box" class="hidden mt-2 space-y-2">
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-600"><input type="checkbox" id="ds-month-auto" onchange="dsSyncMonth()" /> الشهر الحالي تلقائياً (يتغيّر مع بداية كل شهر)</label>
+            <input type="month" id="ds-month" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold focus:outline-none focus:border-dental-600" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 mb-1">الأصناف المحسوبة <span class="font-normal text-slate-400">(بدون اختيار = كل الأصناف)</span></label>
+          <div id="ds-items" class="max-h-44 overflow-y-auto space-y-1 bg-slate-50 border border-slate-200 rounded-xl p-2"></div>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="dsSaveCard()" class="flex-1 bg-dental-600 text-white font-bold py-3 rounded-2xl shadow-sm active:scale-95 transition">حفظ</button>
+          <button type="button" onclick="dsBack()" class="px-5 bg-slate-100 text-slate-600 font-bold py-3 rounded-2xl">رجوع</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="item-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
     <div class="bg-white w-full max-w-md rounded-3xl p-5 shadow-2xl">
       <div class="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
@@ -3298,9 +3337,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       document.getElementById('dash-suppliers-due').textContent = formatMoney(suppliersDue);
       document.getElementById('dash-suppliers-count').textContent = appData.suppliers.length;
 
-      const totalTeeth = appData.cases.reduce((sum, c) => sum + (c.kind === 'removable' ? 0 : (Number(c.teethCount) || 0)), 0);
-      document.getElementById('dash-total-cases').textContent = `${appData.cases.length} حالة`;
-      document.getElementById('dash-total-teeth').textContent = `${totalTeeth} سن`;
+      renderDashStats();
 
       const recentContainer = document.getElementById('dash-recent-cases');
       const recentCases = [...appData.cases].reverse().slice(0, 4);
@@ -6435,6 +6472,132 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       el.classList.add('hidden');
       el.classList.remove('flex');
     }
+
+
+    /* ===== إحصائيات الرئيسية القابلة للتخصيص ===== */
+    const DS_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+    const DS_COLORS = [
+      ['bg-indigo-50 text-indigo-600','text-slate-800','ph-folder-open'],
+      ['bg-teal-50 text-teal-600','text-teal-700','ph-tooth'],
+      ['bg-amber-50 text-amber-600','text-amber-700','ph-chart-bar'],
+      ['bg-rose-50 text-rose-600','text-rose-700','ph-chart-bar'],
+      ['bg-emerald-50 text-emerald-600','text-emerald-700','ph-chart-bar']
+    ];
+    let dsDraft = null;
+
+    function dsDefaults() {
+      return [
+        { title: 'إجمالي الحالات', metric: 'cases', period: 'all', monthAuto: true, month: '', items: [] },
+        { title: 'إجمالي الأسنان المنجزة', metric: 'teeth', period: 'all', monthAuto: true, month: '', items: [] }
+      ];
+    }
+    function dsCards() {
+      const s = appData.settings || (appData.settings = {});
+      if (!Array.isArray(s.dashStats) || !s.dashStats.length) return dsDefaults();
+      return s.dashStats;
+    }
+    function dsEsc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+    function dsMonthKey(card) {
+      if (card.period !== 'month') return '';
+      if (card.monthAuto !== false || !card.month) { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
+      return card.month;
+    }
+    function dsMonthLabel(key) {
+      const p = String(key).split('-'); const m = parseInt(p[1], 10);
+      return (DS_MONTHS[m - 1] || '') + ' ' + p[0];
+    }
+    function dsCardTitle(card) {
+      const mk = dsMonthKey(card);
+      let t = (card.title || '').trim();
+      if (!t) t = (card.metric === 'teeth' ? 'أسنان' : 'حالات') + (mk ? ' شهر {الشهر}' : '');
+      return t.replace(/\{الشهر\}/g, mk ? dsMonthLabel(mk) : 'كل الفترات');
+    }
+    function dsCompute(card) {
+      const mk = dsMonthKey(card);
+      const sel = Array.isArray(card.items) ? card.items : [];
+      const names = sel.map(code => { const it = (appData.items || []).find(x => x.code === code); return it ? it.name : null; }).filter(Boolean);
+      let cases = 0, teeth = 0;
+      appData.cases.forEach(c => {
+        if (mk && !(c.date && String(c.date).startsWith(mk))) return;
+        if (sel.length && !(sel.indexOf(c.itemCode) >= 0 || names.indexOf(c.prosthesisType) >= 0)) return;
+        cases++;
+        if (c.kind !== 'removable') teeth += Number(c.teethCount) || 0;
+      });
+      return { cases, teeth };
+    }
+    function renderDashStats() {
+      const box = document.getElementById('dash-custom-stats');
+      if (!box) return;
+      box.innerHTML = dsCards().map((card, i) => {
+        const r = dsCompute(card), col = DS_COLORS[i % DS_COLORS.length];
+        const val = card.metric === 'both' ? `${r.cases} حالة • ${r.teeth} سن` : card.metric === 'teeth' ? `${r.teeth} سن` : `${r.cases} حالة`;
+        const icon = card.metric === 'teeth' ? 'ph-tooth' : col[2];
+        return `<div onclick="switchTab('cases')" class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-100 flex items-center gap-3 active:scale-[0.98] transition cursor-pointer">
+          <div class="w-10 h-10 rounded-xl ${col[0]} flex items-center justify-center shrink-0"><i class="ph-fill ${icon} text-xl"></i></div>
+          <div class="min-w-0"><div class="text-[11px] text-slate-500 truncate">${dsEsc(dsCardTitle(card))}</div>
+          <div class="${card.metric === 'both' ? 'text-sm' : 'text-base'} font-extrabold ${col[1]}">${val}</div></div></div>`;
+      }).join('');
+    }
+    function dsOpen() { dsBack(); openModal('dash-stats-modal'); }
+    function dsBack() {
+      document.getElementById('ds-edit-view').classList.add('hidden');
+      document.getElementById('ds-list-view').classList.remove('hidden');
+      document.getElementById('ds-title').textContent = 'تخصيص إحصائيات الرئيسية';
+      const cards = dsCards();
+      document.getElementById('ds-list').innerHTML = cards.map((c, i) => `
+        <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+          <div class="flex-1 min-w-0"><div class="text-sm font-bold text-slate-800 truncate">${dsEsc(dsCardTitle(c))}</div>
+          <div class="text-[10px] text-slate-400">${c.metric === 'teeth' ? 'الأسنان' : c.metric === 'both' ? 'الحالات والأسنان' : 'الحالات'} • ${c.period === 'month' ? 'حسب الشهر' : 'كل الفترات'} • ${(c.items && c.items.length) ? c.items.length + ' صنف' : 'كل الأصناف'}</div></div>
+          <button type="button" onclick="dsEdit(${i})" class="p-2 rounded-lg bg-white border border-slate-200 text-slate-600"><i class="ph-bold ph-pencil-simple"></i></button>
+          <button type="button" onclick="dsDelete(${i})" class="p-2 rounded-lg bg-white border border-rose-200 text-rose-600"><i class="ph-bold ph-trash"></i></button>
+        </div>`).join('');
+    }
+    function dsPaintSeg(id, v) {
+      document.querySelectorAll('#' + id + ' button').forEach(b => {
+        const on = b.dataset.v === v;
+        b.className = 'py-2 rounded-xl text-xs font-bold ' + (on ? 'bg-white text-dental-700 shadow-sm' : 'text-slate-500');
+      });
+    }
+    function dsSetMetric(v) { dsDraft.metric = v; dsPaintSeg('ds-metric-seg', v); }
+    function dsSetPeriod(v) { dsDraft.period = v; dsPaintSeg('ds-period-seg', v); document.getElementById('ds-month-box').classList.toggle('hidden', v !== 'month'); dsSyncMonth(); }
+    function dsSyncMonth() { const a = document.getElementById('ds-month-auto').checked; const m = document.getElementById('ds-month'); m.disabled = a; m.style.opacity = a ? '.5' : '1'; }
+    function dsEdit(i) {
+      const cards = dsCards();
+      dsDraft = i >= 0 ? JSON.parse(JSON.stringify(cards[i])) : { title: '', metric: 'cases', period: 'all', monthAuto: true, month: '', items: [] };
+      document.getElementById('ds-idx').value = i;
+      document.getElementById('ds-list-view').classList.add('hidden');
+      document.getElementById('ds-edit-view').classList.remove('hidden');
+      document.getElementById('ds-title').textContent = i >= 0 ? 'تعديل البطاقة' : 'بطاقة جديدة';
+      document.getElementById('ds-name').value = dsDraft.title || '';
+      document.getElementById('ds-month-auto').checked = dsDraft.monthAuto !== false;
+      const d = new Date();
+      document.getElementById('ds-month').value = dsDraft.month || (d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'));
+      dsSetMetric(dsDraft.metric || 'cases'); dsSetPeriod(dsDraft.period || 'all');
+      const items = appData.items || [];
+      document.getElementById('ds-items').innerHTML = items.length ? items.map(it => `
+        <label class="flex items-center gap-2 text-xs text-slate-700 py-1"><input type="checkbox" class="ds-item" value="${dsEsc(it.code)}" ${(dsDraft.items || []).indexOf(it.code) >= 0 ? 'checked' : ''}/> ${dsEsc(it.name)}</label>`).join('')
+        : '<div class="text-xs text-slate-400 text-center py-2">لا توجد أصناف مسجلة</div>';
+    }
+    function dsSaveCard() {
+      const cards = JSON.parse(JSON.stringify(dsCards()));
+      const card = {
+        title: document.getElementById('ds-name').value.trim(),
+        metric: dsDraft.metric, period: dsDraft.period,
+        monthAuto: document.getElementById('ds-month-auto').checked,
+        month: document.getElementById('ds-month').value || '',
+        items: Array.from(document.querySelectorAll('.ds-item:checked')).map(x => x.value)
+      };
+      if (card.period === 'month' && !card.monthAuto && !card.month) { showToast('اختر الشهر أولاً', 'error'); return; }
+      const i = parseInt(document.getElementById('ds-idx').value, 10);
+      if (i >= 0) cards[i] = card; else cards.push(card);
+      appData.settings.dashStats = cards; saveData(); renderDashStats(); dsBack(); showToast('تم حفظ التخصيص');
+    }
+    function dsDelete(i) {
+      const cards = JSON.parse(JSON.stringify(dsCards()));
+      if (cards.length <= 1) { showToast('يجب إبقاء بطاقة واحدة على الأقل', 'error'); return; }
+      cards.splice(i, 1); appData.settings.dashStats = cards; saveData(); renderDashStats(); dsBack();
+    }
+    function dsReset() { if (appData.settings) delete appData.settings.dashStats; saveData(); renderDashStats(); dsBack(); showToast('تمت استعادة الإعداد الافتراضي'); }
 
     window.addEventListener('DOMContentLoaded', () => {
       loadData();
