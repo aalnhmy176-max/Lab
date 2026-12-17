@@ -8666,7 +8666,7 @@ window.addEventListener('DOMContentLoaded', () => {
     input.value = ''; xBtn.classList.remove('ss-on');
     layer.classList.add('ss-show'); st.btn.classList.add('ss-open'); st.btn.setAttribute('aria-expanded', 'true');
     place(); render(true);
-    if (showSearch && !isTouch()) setTimeout(() => input.focus(), 0);
+    if (showSearch && (!isTouch() || nSel >= 5 || !/vault/i.test(st.sel.id))) { input.focus({ preventScroll: true }); setTimeout(() => cur && input.focus({ preventScroll: true }), 60); } // تظهر لوحة المفاتيح فوراً على الجوال
     else if (!showSearch) panel.setAttribute('tabindex', '-1');
   }
 
@@ -10665,41 +10665,6 @@ if (typeof renderDashboard === "function") renderDashboard = withBalanceIndex(re
 if (typeof renderDebtors === "function") renderDebtors = withBalanceIndex(renderDebtors);
 if (typeof renderEntitiesList === "function") renderEntitiesList = withBalanceIndex(renderEntitiesList);
 
-// إدخال أسرع للحالة: أزرار آخر الأطباء، واختيار آخر صنف استخدمه الطبيب (بسعر القائمة)
-(function () {
-  const sel = document.getElementById('case-doctor'), item = document.getElementById('case-item-select');
-  if (!sel || !item) return;
-  const box = document.createElement('div');
-  box.className = 'flex flex-wrap gap-1.5 mt-2';
-  sel.after(box);
-  function chips() {
-    box.textContent = '';
-    const ids = [];
-    for (let i = appData.cases.length - 1; i >= 0 && ids.length < 4; i--) {
-      const id = appData.cases[i].doctorId;
-      if (!ids.includes(id) && [...sel.options].some(o => o.value === id)) ids.push(id);
-    }
-    ids.forEach(id => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = appData.doctors.find(d => d.id === id)?.name || '';
-      b.className = 'px-3 py-2 rounded-xl text-xs font-bold border ' + (sel.value === id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border-slate-200');
-      b.setAttribute('aria-pressed', sel.value === id);
-      b.onclick = () => { sel.value = id; sel.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('case-patient').focus(); };
-      box.appendChild(b);
-    });
-  }
-  sel.addEventListener('change', () => {
-    const last = [...appData.cases].reverse().find(c => c.doctorId === sel.value);
-    const it = last && appData.items.find(i => i.code === last.itemCode);
-    if (it && !item.value && [...item.options].some(o => o.value === it.id)) { item.value = it.id; onCaseItemChange(); }
-    chips();
-  });
-  sel.addEventListener('focus', chips);
-  document.getElementById('case-form').addEventListener('focusin', chips, { once: true });
-  new MutationObserver(chips).observe(sel, { childList: true });
-  chips();
-})();
 </script>
 </body>
 </html>
