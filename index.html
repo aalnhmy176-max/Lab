@@ -645,6 +645,24 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
   @media (prefers-reduced-motion:reduce){.lk-dots.shake{animation:none}.lk-key,.lk-bio{transition:none}}
   @media print{#lock-screen{display:none !important}}
 </style>
+<style id="responsive-css">
+@media screen and (min-width:768px){
+  html:not([data-layout=narrow]) #app-shell{max-width:920px}
+  html:not([data-layout=narrow]) nav:has(#nav-home){max-width:920px}
+  html:not([data-layout=narrow]) :is(#cases-list,#items-list,#entities-list):not(.hidden){display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}
+  html:not([data-layout=narrow]) :is(#cases-list,#items-list,#entities-list)>*{margin:0;min-width:0}
+  html:not([data-layout=narrow]) :is(#cases-list,#items-list,#entities-list)>:only-child{grid-column:1/-1}
+}
+@media screen and (min-width:1024px){
+  html:not([data-layout=narrow]) body{padding-right:96px}
+  html:not([data-layout=narrow]) #app-shell{max-width:1200px}
+  html:not([data-layout=narrow]) nav:has(#nav-home){top:0;bottom:0;right:0;left:auto;width:96px;transform:none;translate:none;border-top:0;border-left:1px solid #e2e8f0;display:flex;align-items:center}
+  html:not([data-layout=narrow]) nav:has(#nav-home)>div{display:flex;flex-direction:column;width:100%;gap:8px}
+}
+@media (pointer:coarse) and (min-width:768px){ .nav-btn{min-height:52px} #app-shell :is(input:not([type=checkbox]):not([type=radio]),select){min-height:44px} }
+@media (hover:hover){ #app-shell button:hover{filter:brightness(.96)} }
+:is(button,a,input,select,textarea):focus-visible{outline:2px solid #0d9488;outline-offset:2px}
+</style>
 </head>
 <body class="text-slate-800 antialiased select-none sm:select-auto">
 <!-- ===== بوابة تفعيل النظام (مستقلة عن كود المزامنة الحالي) ===== -->
@@ -10201,6 +10219,11 @@ window.syncDeleteAccount = async function () {
       };
       const rv = sec('rev', 'الإيرادات'), ex = sec('exp', 'المصروفات'), np = rv - ex;
       rows += row(['صافي الربح / (الخسارة)', fm(np)], `font-extrabold ${np >= 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`);
+      const cash = c => c.startsWith('11');
+      const got = L.filter(l => (!r.f || l.date >= r.f) && (!r.t || l.date <= r.t)).reduce((s, l) => s + (cash(l.dr) && l.cr === '1201' ? l.amt : 0) - (l.dr === '1201' && cash(l.cr) ? l.amt : 0), 0);
+      rows += row(['<b>للمعلومية (لا يدخل في الربح)</b>', ''], 'bg-slate-50');
+      rows += row(['المحصل نقداً من الأطباء خلال الفترة', fm(got)]);
+      rows += row(['صافي ديون الأطباء حتى نهاية الفترة', fm(net({ type: 'asset' }, agg(L, '1201', '', r.t)))]);
       return title('قائمة الدخل (الأرباح والخسائر)') + tbl(['البند', 'المبلغ'], rows) +
         `<div class="mt-2 text-center text-[11px] font-bold text-slate-600">هامش صافي الربح: ${rv ? (np / rv * 100).toFixed(1) : 0}%</div>`;
     },
@@ -10670,6 +10693,23 @@ if (typeof renderDashboard === "function") renderDashboard = withBalanceIndex(re
 if (typeof renderDebtors === "function") renderDebtors = withBalanceIndex(renderDebtors);
 if (typeof renderEntitiesList === "function") renderEntitiesList = withBalanceIndex(renderEntitiesList);
 
+</script>
+<script>
+// خيار عرض المحتوى على الشاشات الكبيرة (يُحفظ على هذا الجهاز)
+(function () {
+  let v = 'wide';
+  try { v = localStorage.getItem('lab-layout') || v; } catch (e) {}
+  document.documentElement.dataset.layout = v;
+  const panel = document.getElementById('stab-general');
+  if (!panel) return;
+  const lab = document.createElement('label');
+  lab.className = 'block text-xs font-bold text-slate-700';
+  lab.innerHTML = 'عرض المحتوى على الآيباد والكمبيوتر<select class="mt-1 w-full border border-slate-200 rounded-xl px-3 py-2.5"><option value="wide">واسع (يملأ الشاشة)</option><option value="narrow">ضيق (مثل الجوال)</option></select>';
+  const sel = lab.querySelector('select');
+  sel.value = v;
+  sel.onchange = () => { document.documentElement.dataset.layout = sel.value; try { localStorage.setItem('lab-layout', sel.value); } catch (e) {} };
+  panel.prepend(lab);
+})();
 </script>
 </body>
 </html>
