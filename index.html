@@ -9646,7 +9646,16 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   window.addEventListener('online', () => { if (!S.sdk && !S.localOnly) boot(); });
 
-  function onAuth(user) {
+  // يسجّل حساب المالك في مشروع المعمل مرة واحدة (القواعد ترفض أي محاولة ثانية)
+async function registerOwner() {
+  try {
+    const k = 'lab_owner_reg_' + S.user.uid;
+    if (sessionStorage.getItem(k)) return;
+    sessionStorage.setItem(k, '1');
+    await S.F.setDoc(S.F.doc(S.db, 'meta', 'owner'), { uid: S.user.uid, createdAt: S.F.serverTimestamp() });
+  } catch (e) { /* مسجّل مسبقاً أو القواعد القديمة: لا شيء يلزم */ }
+}
+function onAuth(user) {
     S.user = user;
     if (!user) {
       stopListen(); S.role = null; S.ready = false;
@@ -9657,7 +9666,7 @@ window.addEventListener('DOMContentLoaded', () => {
     S.role = String(user.email || '').toLowerCase() === OWNER ? 'owner' : 'reader';
     try { localStorage.setItem(RKEY, S.role); if (S.role === 'owner') localStorage.setItem('lab_sync_owner', '1'); } catch (e) {}
     window.__RO = S.role === 'reader';
-    applyRole(S.role);
+    applyRole(S.role); if (S.role === 'owner') registerOwner();
     const acc = $('sync-account'); if (acc) acc.textContent = 'الحساب: ' + (user.email || '');
     if (S.role === 'reader' && stGet().rev === undefined) showOv('loading', 'نظام المعمل', 'جارٍ تحميل البيانات...');
     else hideOv();
