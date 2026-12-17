@@ -119,7 +119,7 @@
 })();
 </script>
 
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>نظام محاسبة معمل تركيبات الأسنان</title>
   <!-- ===== PWA ===== -->
   <meta name="theme-color" content="#0d9488" />
@@ -1312,6 +1312,12 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           </button>
         </div>
 
+        <div id="entity-archive-bar" class="hidden items-center justify-between">
+          <button id="entity-archive-toggle" onclick="toggleArchivedEntities()" class="text-[11px] font-bold text-slate-500 bg-white border border-slate-200 rounded-xl px-3 py-1.5 flex items-center gap-1.5 active:scale-95">
+            <i class="ph-bold ph-archive"></i> <span id="entity-archive-toggle-text">عرض الحسابات المؤرشفة</span>
+          </button>
+        </div>
+
         <div id="entities-list" class="space-y-2.5"></div>
       </section>
 
@@ -1855,9 +1861,20 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           <input type="tel" id="entity-phone" placeholder="مثال: 967777000000" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-left dir-ltr focus:outline-none focus:border-dental-600" />
         </div>
 
-        <div id="entity-opening-wrapper">
-          <label class="block text-xs font-bold text-slate-600 mb-1">رصيد افتتاحي سابق (اختياري)</label>
-          <input type="number" id="entity-opening" step="any" value="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-dental-600" />
+        <div id="entity-opening-wrapper" class="space-y-2">
+          <label id="entity-opening-label" class="block text-xs font-bold text-slate-600 mb-1">رصيد افتتاحي سابق (اختياري)</label>
+          <input type="number" id="entity-opening" step="any" value="0" oninput="onEntityOpeningInput()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-dental-600" />
+          <p id="entity-opening-hint" class="text-[10px] text-slate-500 leading-relaxed"></p>
+          <div id="entity-opening-edit-box" class="hidden space-y-2 bg-amber-50 border border-amber-200 rounded-xl p-3">
+            <div id="entity-opening-preview" class="text-[11px] font-bold text-amber-800 leading-relaxed"></div>
+            <input type="text" id="entity-opening-reason" maxlength="120" placeholder="سبب التعديل (إلزامي) مثال: تصحيح رصيد مرحَّل من الدفتر القديم" class="w-full bg-white border border-amber-200 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-amber-500" />
+          </div>
+          <div id="entity-opening-log-wrap" class="hidden">
+            <button type="button" onclick="toggleEntityOpeningLog()" class="text-[11px] font-bold text-dental-700 flex items-center gap-1">
+              <i class="ph-bold ph-clock-counter-clockwise"></i> <span id="entity-opening-log-btn-text">سجل التعديلات</span>
+            </button>
+            <div id="entity-opening-log" class="hidden mt-2 max-h-40 overflow-y-auto space-y-1.5"></div>
+          </div>
         </div>
 
         <button type="submit" class="w-full bg-dental-600 text-white font-bold py-3 rounded-2xl shadow-sm active:scale-95 transition">
@@ -2349,6 +2366,22 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
   </div>
 
   <!-- 6. نافذة تأكيد الحذف الموحدة (Confirmation Modal) -->
+  <!-- نافذة تأكيد الصلاحية برمز القفل (للعمليات الحساسة: تعديل الرصيد الافتتاحي وحذف الحسابات) -->
+  <div id="auth-pin-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4" style="z-index:70">
+    <div class="bg-white w-full max-w-xs rounded-3xl p-5 shadow-2xl text-center space-y-3">
+      <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+        <i class="ph-fill ph-lock-key text-2xl"></i>
+      </div>
+      <h3 id="auth-pin-title" class="font-extrabold text-sm text-slate-900">تأكيد الصلاحية</h3>
+      <p class="text-xs text-slate-500 leading-relaxed">هذه عملية حساسة، أدخل رمز القفل (PIN) لتأكيدها.</p>
+      <input type="password" id="auth-pin-input" inputmode="numeric" maxlength="4" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();authPinSubmit();}" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-center text-lg tracking-[0.5em] focus:outline-none focus:border-dental-600" />
+      <div class="grid grid-cols-2 gap-2.5">
+        <button type="button" onclick="authPinCancel()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs active:scale-95 transition">إلغاء</button>
+        <button type="button" onclick="authPinSubmit()" class="bg-dental-600 text-white font-bold py-2.5 rounded-xl text-xs shadow-sm active:scale-95 transition">تأكيد</button>
+      </div>
+    </div>
+  </div>
+
   <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
     <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl text-center space-y-4">
       <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
@@ -2415,6 +2448,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     };
 
     let currentEntitySubtab = 'doctors';
+    let showArchivedEntities = false;   // عرض الحسابات المؤرشفة في تبويب الأطراف
     let tempLogoDataUrl = '';
     let enteredPin = '';
     let pendingConfirmCallback = null;
@@ -2780,11 +2814,14 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     }
 
     // ==================== نافذة التأكيد المخصصة قبل الحذف ====================
-    function askConfirmation(title, desc, onConfirm) {
+    function askConfirmation(title, desc, onConfirm, confirmLabel) {
       document.getElementById('confirm-title').textContent = title;
-      document.getElementById('confirm-desc').textContent = desc;
+      const descEl = document.getElementById('confirm-desc');
+      descEl.textContent = desc;
+      descEl.style.whiteSpace = 'pre-line';   // لعرض الأسطر المتعددة في رسائل التحذير
       pendingConfirmCallback = onConfirm;
       const btn = document.getElementById('confirm-action-btn');
+      btn.textContent = confirmLabel || 'نعم، احذف السجل';
       btn.onclick = () => {
         closeModal('confirm-modal');
         if (typeof pendingConfirmCallback === 'function') {
@@ -3331,11 +3368,11 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
       const doctorsDue = appData.doctors.reduce((sum, d) => sum + Math.max(0, getDoctorBalance(d.id)), 0);
       document.getElementById('dash-doctors-due').textContent = formatMoney(doctorsDue);
-      document.getElementById('dash-doctors-count').textContent = appData.doctors.length;
+      document.getElementById('dash-doctors-count').textContent = activeEntities(appData.doctors).length;
 
       const suppliersDue = appData.suppliers.reduce((sum, s) => sum + Math.max(0, getSupplierBalance(s.id)), 0);
       document.getElementById('dash-suppliers-due').textContent = formatMoney(suppliersDue);
-      document.getElementById('dash-suppliers-count').textContent = appData.suppliers.length;
+      document.getElementById('dash-suppliers-count').textContent = activeEntities(appData.suppliers).length;
 
       renderDashStats();
 
@@ -3460,7 +3497,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const select = document.getElementById('case-doctor');
       const currentVal = select.value;
       select.innerHTML = '<option value="">-- اختر الطبيب --</option>' +
-        appData.doctors.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+        activeEntities(appData.doctors).map(d => `<option value="${d.id}">${escEnt(d.name)}</option>`).join('');
       if (currentVal) select.value = currentVal;
       document.getElementById('case-date').value = stickyEntryDate || localToday();
     }
@@ -3911,12 +3948,30 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       });
     }
 
-    function formatVoucherMessage(tplKey, voucherLabel, partyName, amount, date, note, currentBalance, voucherNo) {
-      const balanceLabelText = currentBalance > 0
-        ? `إجمالي الرصيد المستحق : ${formatMoney(currentBalance)}`
-        : currentBalance < 0
-        ? `إجمالي الرصيد المستحق (لكم) : ${formatMoney(Math.abs(currentBalance))}`
+    // سطر الرصيد في رسائل السندات. للعمال والموردين صياغة تراعي إشارة الرصيد (سالب / موجب / صفر)
+    function voucherBalanceLine(tplKey, balance) {
+      const b = Number(balance) || 0;
+      const abs = formatMoney(Math.abs(b));
+      if (tplKey === 'worker_voucher') {
+        if (b < 0) return `رصيدكم بالسالب، المبلغ المستحق عليكم هو: ${abs}`;
+        if (b > 0) return `رصيدكم الحالي لدينا: ${abs} (مستحقات لكم لم تُصرف بعد)`;
+        return `رصيدكم الحالي: ${formatMoney(0)}، وحسابكم مسدَّد بالكامل`;
+      }
+      if (tplKey === 'supplier_voucher') {
+        if (b < 0) return `رصيدكم بالسالب، المبلغ المستحق عليكم هو: ${abs}`;
+        if (b > 0) return `رصيدكم الحالي لدينا: ${abs} (مستحق لكم)`;
+        return `رصيدكم الحالي: ${formatMoney(0)}، وحسابكم مسدَّد بالكامل`;
+      }
+      // الأطباء: الصياغة المعتمدة سابقاً دون تغيير
+      return b > 0
+        ? `إجمالي الرصيد المستحق : ${formatMoney(b)}`
+        : b < 0
+        ? `إجمالي الرصيد المستحق (لكم) : ${abs}`
         : `إجمالي الرصيد المستحق : ${formatMoney(0)}`;
+    }
+
+    function formatVoucherMessage(tplKey, voucherLabel, partyName, amount, date, note, currentBalance, voucherNo) {
+      const balanceLabelText = voucherBalanceLine(tplKey, currentBalance);
 
       return applyTemplateTags(getMessageTemplate(tplKey), {
         '{اسم_المعمل}': appData.settings.labName || '',
@@ -4050,7 +4105,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           '{اسم_الطرف}': 'شركة دنتال ميد للمستلزمات',
           '{المبلغ}': formatMoney(40000),
           '{الملاحظة}': 'ملاحظة: سداد جزء من فاتورة الزيركون',
-          '{الرصيد_الحالي}': `إجمالي الرصيد المستحق : ${formatMoney(45000)}`,
+          '{الرصيد_الحالي}': voucherBalanceLine('supplier_voucher', 45000),
           '{بيانات_المعمل}': getLabContactLine() || ''
         });
       } else {
@@ -4062,7 +4117,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           '{اسم_الطرف}': 'م. وليد الصبري',
           '{المبلغ}': formatMoney(20000),
           '{الملاحظة}': 'ملاحظة: دفعة من المستحقات',
-          '{الرصيد_الحالي}': `إجمالي الرصيد المستحق : ${formatMoney(60000)}`
+          '{الرصيد_الحالي}': voucherBalanceLine('worker_voucher', -60000)   // مثال لحالة الرصيد السالب
         });
       }
     }
@@ -4102,7 +4157,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         showToast('لا يوجد أطباء مسجلون بعد', 'error');
         return;
       }
-      docSelect.innerHTML = appData.doctors.map(d => `<option value="${d.id}">${d.name}</option>`).join('');
+      docSelect.innerHTML = activeEntities(appData.doctors).map(d => `<option value="${d.id}">${escEnt(d.name)}</option>`).join('');
       const formDocId = document.getElementById('case-doctor')?.value;
       if (preselectedDoctorId) {
         docSelect.value = preselectedDoctorId;
@@ -4342,14 +4397,25 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       let list = currentEntitySubtab === 'doctors' ? appData.doctors : currentEntitySubtab === 'suppliers' ? appData.suppliers : appData.workers;
       let typeKey = currentEntitySubtab === 'doctors' ? 'doctor' : currentEntitySubtab === 'suppliers' ? 'supplier' : 'worker';
 
-      const filtered = list.filter(item =>
+      // شريط عرض المؤرشف يظهر فقط عند وجود حسابات مؤرشفة في هذا القسم
+      const archivedCount = list.filter(i => i.archived).length;
+      const archBar = document.getElementById('entity-archive-bar');
+      if (archBar) {
+        archBar.classList.toggle('hidden', archivedCount === 0 && !showArchivedEntities);
+        archBar.classList.toggle('flex', archivedCount > 0 || showArchivedEntities);
+        const tx = document.getElementById('entity-archive-toggle-text');
+        if (tx) tx.textContent = showArchivedEntities ? 'العودة للحسابات النشطة' : `عرض الحسابات المؤرشفة (${archivedCount})`;
+      }
+      if (archivedCount === 0 && showArchivedEntities) showArchivedEntities = false;
+
+      const filtered = list.filter(item => !!item.archived === showArchivedEntities).filter(item =>
         item.name.toLowerCase().includes(query) ||
         (item.extra && item.extra.toLowerCase().includes(query)) ||
         (item.phone && item.phone.includes(query))
       );
 
       if (filtered.length === 0) {
-        container.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400">لا توجد بيانات مسجلة</div>`;
+        container.innerHTML = `<div class="bg-white p-6 rounded-2xl text-center text-xs text-slate-400">${showArchivedEntities ? 'لا توجد حسابات مؤرشفة' : 'لا توجد بيانات مسجلة'}</div>`;
         return;
       }
 
@@ -4365,7 +4431,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           teethBadge = `<span class="inline-block mt-1 text-[10px] font-bold bg-dental-50 text-dental-700 px-2 py-0.5 rounded-md">إجمالي الأسنان: ${docTeeth} سن</span>`;
         } else if (typeKey === 'supplier') {
           balance = getSupplierBalance(item.id);
-          balanceLabel = 'مستحق للمورد';
+          balanceLabel = balance >= 0 ? 'مستحق للمورد' : 'مستحق للمعمل لدى المورد';
         } else {
           balance = getWorkerBalance(item.id);
           balanceLabel = balance >= 0 ? 'مستحق للعامل' : 'سلفة على العامل';
@@ -4375,8 +4441,8 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-100 space-y-2.5">
             <div class="flex items-start justify-between">
               <div>
-                <h4 class="font-bold text-sm text-slate-900">${item.name}</h4>
-                <p class="text-xs text-slate-500 mt-0.5">${item.extra || 'بدون تفاصيل إضافية'}</p>
+                <h4 class="font-bold text-sm text-slate-900">${escEnt(item.name)}${item.archived ? ' <span class="text-[10px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md align-middle">مؤرشف</span>' : ''}</h4>
+                <p class="text-xs text-slate-500 mt-0.5">${escEnt(item.extra) || 'بدون تفاصيل إضافية'}</p>
                 ${teethBadge}
               </div>
               <div class="text-left">
@@ -4401,9 +4467,16 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
                 <i class="ph-fill ph-chat-text"></i> SMS
               </button>
               `}
-              <button onclick="openEntityModal('${typeKey}', '${item.id}')" class="px-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2 rounded-xl text-xs">
+              ${item.archived ? `
+              <button onclick="restoreEntity('${typeKey}', '${item.id}')" class="px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold py-2 rounded-xl text-xs flex items-center gap-1">
+                <i class="ph-bold ph-arrow-counter-clockwise"></i> استرجاع
+              </button>` : `
+              <button onclick="openEntityModal('${typeKey}', '${item.id}')" class="px-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-2 rounded-xl text-xs" title="تعديل">
                 <i class="ph-bold ph-pencil-simple"></i>
               </button>
+              <button onclick="confirmDeleteEntity('${typeKey}', '${item.id}')" class="px-3 bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold py-2 rounded-xl text-xs" title="حذف / أرشفة الحساب">
+                <i class="ph-bold ph-trash"></i>
+              </button>`}
             </div>
           </div>
         `;
@@ -4417,7 +4490,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
       const titleEl = document.getElementById('entity-modal-title');
       const extraLabel = document.getElementById('entity-extra-label');
-      const openingWrapper = document.getElementById('entity-opening-wrapper');
+      const openingInput = document.getElementById('entity-opening');
 
       if (type === 'doctor') {
         titleEl.textContent = editId ? 'تعديل بيانات الطبيب' : 'إضافة طبيب أسنان جديد';
@@ -4430,21 +4503,32 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         extraLabel.textContent = 'التخصص / القسم في المعمل';
       }
 
+      // المربع والسبب يظهران فقط عند تغيير قيمة الرصيد في وضع التعديل
+      document.getElementById('entity-opening-edit-box').classList.add('hidden');
+      document.getElementById('entity-opening-reason').value = '';
+      document.getElementById('entity-opening-hint').textContent = openingBalanceHint(type);
+      document.getElementById('entity-opening-log').classList.add('hidden');
+
       if (editId) {
-        openingWrapper.classList.add('hidden');
-        const list = type === 'doctor' ? appData.doctors : type === 'supplier' ? appData.suppliers : appData.workers;
-        const item = list.find(i => i.id === editId);
+        const item = entityList(type).find(i => i.id === editId);
         if (item) {
           document.getElementById('entity-name').value = item.name;
           document.getElementById('entity-extra').value = item.extra || '';
           document.getElementById('entity-phone').value = item.phone || '';
+          const ob = Number(item.openingBalance) || 0;
+          openingInput.value = String(ob);
+          openingInput.dataset.original = String(ob);
         }
+        document.getElementById('entity-opening-label').textContent = 'الرصيد الافتتاحي (يمكن تعديله، وكل تعديل يُسجَّل في السجل)';
+        renderEntityOpeningLog(editId);
       } else {
-        openingWrapper.classList.remove('hidden');
         document.getElementById('entity-name').value = '';
         document.getElementById('entity-extra').value = '';
         document.getElementById('entity-phone').value = '';
-        document.getElementById('entity-opening').value = '0';
+        openingInput.value = '0';
+        openingInput.dataset.original = '';
+        document.getElementById('entity-opening-label').textContent = 'رصيد افتتاحي سابق (اختياري)';
+        document.getElementById('entity-opening-log-wrap').classList.add('hidden');
       }
 
       openModal('entity-modal');
@@ -4457,24 +4541,271 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const name = document.getElementById('entity-name').value.trim();
       const extra = document.getElementById('entity-extra').value.trim();
       const phone = document.getElementById('entity-phone').value.trim();
-      const openingBalance = parseFloat(document.getElementById('entity-opening').value) || 0;
+      const rawOpening = parseFloat(document.getElementById('entity-opening').value);
+      const openingBalance = isFinite(rawOpening) ? rawOpening : 0;
 
-      const list = type === 'doctor' ? appData.doctors : type === 'supplier' ? appData.suppliers : appData.workers;
+      if (!name) { showToast('اكتب اسم الحساب', 'error'); return; }
+
+      const list = entityList(type);
+      // منع تكرار الاسم داخل القسم نفسه لأن التكرار يربك الكشوف والتقارير
+      const dup = list.some(i => i.id !== editId && String(i.name).trim().toLowerCase() === name.toLowerCase());
+      if (dup) { showToast('يوجد حساب بنفس الاسم مسبقاً في هذا القسم', 'error'); return; }
 
       if (editId) {
-        const idx = list.findIndex(i => i.id === editId);
-        if (idx !== -1) list[idx] = { ...list[idx], name, extra, phone };
-        showToast('تم تحديث البيانات بنجاح');
-      } else {
-        list.push({ id: `${type}_${Date.now()}`, name, extra, phone, openingBalance });
-        showToast('تمت الإضافة بنجاح');
+        const cur = list.find(i => i.id === editId);
+        if (!cur) { showToast('تعذر العثور على الحساب', 'error'); return; }
+        const before = Number(cur.openingBalance) || 0;
+        if (Math.abs(openingBalance - before) > 1e-9) {
+          // تعديل الرصيد الافتتاحي عملية حساسة: سبب إلزامي + تأكيد الصلاحية بالرمز عند تفعيله
+          const reason = document.getElementById('entity-opening-reason').value.trim();
+          if (!reason) {
+            showToast('اكتب سبب تعديل الرصيد الافتتاحي', 'error');
+            document.getElementById('entity-opening-reason').focus();
+            return;
+          }
+          requireAuth('تعديل الرصيد الافتتاحي', () => commitEntityEdit(type, editId, name, extra, phone, openingBalance, reason));
+          return;
+        }
+        commitEntityEdit(type, editId, name, extra, phone, before, '');
+        return;
       }
 
+      const id = `${type}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      list.push({ id, name, extra, phone, openingBalance });
+      if (openingBalance !== 0) {
+        logAccountEvent({ action: 'opening_init', type, entityId: id, entityName: name, oldValue: 0, newValue: openingBalance, reason: 'رصيد افتتاحي عند إنشاء الحساب' });
+      }
+      showToast('تمت الإضافة بنجاح');
+      afterEntityChange();
+    }
+
+    // حفظ تعديل حساب موجود، ويسجَّل تغيير الرصيد الافتتاحي (إن وُجد) مع الرصيد قبل وبعد
+    function commitEntityEdit(type, editId, name, extra, phone, newOpening, reason) {
+      const list = entityList(type);
+      const idx = list.findIndex(i => i.id === editId);
+      if (idx === -1) return;
+      const before = Number(list[idx].openingBalance) || 0;
+      const changed = Math.abs(newOpening - before) > 1e-9;
+      const balBefore = changed ? entityBalance(type, editId) : 0;
+      list[idx] = { ...list[idx], name, extra, phone };
+      if (changed) {
+        list[idx].openingBalance = newOpening;
+        logAccountEvent({
+          action: 'opening_edit', type, entityId: editId, entityName: name,
+          oldValue: before, newValue: newOpening,
+          balanceBefore: balBefore, balanceAfter: entityBalance(type, editId), reason
+        });
+        showToast('تم تحديث البيانات وتعديل الرصيد الافتتاحي، وحُدِّثت الأرصدة والتقارير');
+      } else {
+        showToast('تم تحديث البيانات بنجاح');
+      }
+      afterEntityChange();
+    }
+
+    // إعادة رسم كل ما يعتمد على الأرصدة بعد أي تغيير في الحسابات
+    function afterEntityChange() {
       saveData();
       closeModal('entity-modal');
       populateDoctorSelect();
       renderEntitiesList();
       renderDashboard();
+      try {
+        // إن كان كشف حساب مفتوحاً نعيد رسمه ليظهر الرصيد الجديد
+        const stmt = document.getElementById('stmt-entity-id');
+        if (stmt && typeof renderStatement === 'function') renderStatement();
+      } catch (err) { console.warn('stmt refresh', err); }
+    }
+
+    // ==================== أدوات الحسابات: القوائم والأرصدة وسجل التعديلات والصلاحية ====================
+    function entityList(type) {
+      return type === 'doctor' ? appData.doctors : type === 'supplier' ? appData.suppliers : appData.workers;
+    }
+    function entityBalance(type, id) {
+      return type === 'doctor' ? getDoctorBalance(id) : type === 'supplier' ? getSupplierBalance(id) : getWorkerBalance(id);
+    }
+    function activeEntities(list) { return (list || []).filter(x => !x.archived); }
+    function escEnt(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function openingBalanceHint(type) {
+      if (type === 'doctor') return 'موجب = مبلغ مستحق على الطبيب للمعمل. سالب = رصيد دائن للطبيب لدى المعمل.';
+      if (type === 'supplier') return 'موجب = مبلغ مستحق للمورد على المعمل. سالب = مبلغ مستحق للمعمل لدى المورد.';
+      return 'موجب = مستحقات للعامل لم تُصرف بعد. سالب = سلفة على العامل.';
+    }
+
+    // سجل أحداث الحسابات (تعديل الرصيد الافتتاحي، الأرشفة، الاسترجاع، الحذف). لا يُحذف منه شيء
+    function logAccountEvent(ev) {
+      if (!Array.isArray(appData.accountLog)) appData.accountLog = [];
+      appData.accountLog.push(Object.assign({
+        id: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        at: new Date().toISOString()
+      }, ev));
+    }
+
+    function fmtLogTime(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return '';
+      const p = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+
+    function renderEntityOpeningLog(editId) {
+      const wrap = document.getElementById('entity-opening-log-wrap');
+      const box = document.getElementById('entity-opening-log');
+      const rows = (appData.accountLog || []).filter(x => x.entityId === editId).slice().reverse();
+      if (!rows.length) { wrap.classList.add('hidden'); box.innerHTML = ''; return; }
+      wrap.classList.remove('hidden');
+      document.getElementById('entity-opening-log-btn-text').textContent = `سجل التعديلات (${rows.length})`;
+      const label = { opening_init: 'رصيد افتتاحي عند الإنشاء', opening_edit: 'تعديل الرصيد الافتتاحي', archive: 'أرشفة الحساب', restore: 'استرجاع الحساب' };
+      box.innerHTML = rows.map(r => {
+        const isOpen = r.action === 'opening_edit' || r.action === 'opening_init';
+        const detail = isOpen ? `${formatMoney(r.oldValue)} ← ${formatMoney(r.newValue)}` : '';
+        const bal = r.action === 'opening_edit' ? `<div class="text-[10px] text-slate-500">رصيد الحساب: ${formatMoney(r.balanceBefore)} ← ${formatMoney(r.balanceAfter)}</div>` : '';
+        const why = r.reason ? `<div class="text-[10px] text-slate-500">السبب: ${escEnt(r.reason)}</div>` : '';
+        return `<div class="bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5">
+          <div class="flex items-center justify-between text-[11px] font-bold text-slate-700"><span>${label[r.action] || r.action}</span><span class="text-[10px] text-slate-400 font-normal" dir="ltr">${fmtLogTime(r.at)}</span></div>
+          ${detail ? `<div class="text-[11px] text-slate-700 font-bold">${detail}</div>` : ''}${bal}${why}
+        </div>`;
+      }).join('');
+    }
+
+    function toggleEntityOpeningLog() {
+      document.getElementById('entity-opening-log').classList.toggle('hidden');
+    }
+
+    // معاينة فورية: الرصيد الحالي ← الرصيد بعد التعديل
+    function onEntityOpeningInput() {
+      const editId = document.getElementById('entity-id').value;
+      const input = document.getElementById('entity-opening');
+      const box = document.getElementById('entity-opening-edit-box');
+      if (!editId) { box.classList.add('hidden'); return; }
+      const type = document.getElementById('entity-type').value;
+      const orig = Number(input.dataset.original) || 0;
+      const raw = parseFloat(input.value);
+      const val = isFinite(raw) ? raw : 0;
+      if (Math.abs(val - orig) <= 1e-9) { box.classList.add('hidden'); return; }
+      const cur = entityBalance(type, editId);
+      document.getElementById('entity-opening-preview').textContent =
+        `الرصيد الافتتاحي: ${formatMoney(orig)} ← ${formatMoney(val)}\nرصيد الحساب الكلي: ${formatMoney(cur)} ← ${formatMoney(cur + (val - orig))}`;
+      document.getElementById('entity-opening-preview').style.whiteSpace = 'pre-line';
+      box.classList.remove('hidden');
+    }
+
+    // ===== تأكيد الصلاحية برمز القفل (PIN) إن كان مفعَّلاً في الإعدادات =====
+    let pendingAuthCallback = null;
+    function requireAuth(title, cb) {
+      if (!(appData.settings && appData.settings.pinEnabled)) { cb(); return; }
+      pendingAuthCallback = cb;
+      document.getElementById('auth-pin-title').textContent = title || 'تأكيد الصلاحية';
+      const inp = document.getElementById('auth-pin-input');
+      inp.value = '';
+      openModal('auth-pin-modal');
+      setTimeout(() => { try { inp.focus(); } catch (_) {} }, 50);
+    }
+    function authPinCancel() {
+      pendingAuthCallback = null;
+      closeModal('auth-pin-modal');
+    }
+    function authPinSubmit() {
+      const inp = document.getElementById('auth-pin-input');
+      const entered = inp.value.trim()
+        .replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 0x0660)
+        .replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 0x06F0);
+      if (entered !== String(appData.settings.pinCode || '1234')) {
+        showToast('رمز القفل غير صحيح', 'error');
+        inp.value = '';
+        inp.focus();
+        return;
+      }
+      const cb = pendingAuthCallback;
+      pendingAuthCallback = null;
+      closeModal('auth-pin-modal');
+      if (typeof cb === 'function') cb();
+    }
+
+    // ==================== حذف الحسابات (أرشفة آمنة أو حذف نهائي للحساب الفارغ) ====================
+    function entityUsage(type, id) {
+      const acc = `${type}:${id}`;
+      return {
+        cases: type === 'doctor' ? appData.cases.filter(c => c.doctorId === id).length : 0,
+        tx: appData.transactions.filter(t => t.partyId === id || t.debitAcc === acc || t.creditAcc === acc).length
+      };
+    }
+
+    function toggleArchivedEntities() {
+      showArchivedEntities = !showArchivedEntities;
+      renderEntitiesList();
+    }
+
+    function confirmDeleteEntity(type, id) {
+      const list = entityList(type);
+      const ent = list.find(i => i.id === id);
+      if (!ent) return;
+      const u = entityUsage(type, id);
+      const opening = Number(ent.openingBalance) || 0;
+      const bal = entityBalance(type, id);
+      const kind = type === 'doctor' ? 'الطبيب' : type === 'supplier' ? 'المورد' : 'العامل';
+
+      requireAuth('حذف حساب ' + kind, () => {
+        // حساب جديد لا حالات ولا سندات ولا رصيد له: الحذف النهائي لا يؤثر على أي تقرير
+        if (!u.cases && !u.tx && !opening) {
+          askConfirmation(
+            `حذف حساب «${ent.name}»`,
+            `هذا الحساب لا توجد له أي حالات أو سندات أو رصيد، لذلك سيُحذف نهائياً دون أي أثر على التقارير. لا يمكن التراجع عن هذا الإجراء.`,
+            () => {
+              const idx = list.findIndex(i => i.id === id);
+              if (idx === -1) return;
+              list.splice(idx, 1);
+              logAccountEvent({ action: 'delete', type, entityId: id, entityName: ent.name, reason: 'حذف نهائي لحساب فارغ' });
+              saveData();
+              populateDoctorSelect();
+              renderEntitiesList();
+              renderDashboard();
+              showToast('تم حذف الحساب');
+            },
+            'نعم، احذف الحساب'
+          );
+          return;
+        }
+
+        // حساب له حركات: لا نحذف شيئاً من البيانات، بل نؤرشفه
+        let desc = `لهذا الحساب ${u.cases} حالة و${u.tx} حركة مالية` + (opening ? ' ورصيد افتتاحي' : '') +
+          `، والرصيد الحالي: ${formatMoney(bal)}.\n\n` +
+          `حفاظاً على سلامة البيانات والتقارير المالية لن يُحذف الحساب نهائياً، بل سيُؤرشف: يختفي من القوائم ومن خيارات الإدخال الجديد، وتبقى كل حركاته وأرصدته محسوبة في الكشوف والتقارير والدفتر العام. ويمكنك استرجاعه في أي وقت من «عرض الحسابات المؤرشفة».`;
+        if (Math.abs(bal) > 0.0001) {
+          desc += `\n\nتنبيه: على الحساب رصيد غير مسوّى (${formatMoney(Math.abs(bal))})، يُفضَّل تسويته قبل الأرشفة.`;
+        }
+        askConfirmation(
+          `أرشفة حساب «${ent.name}»`,
+          desc,
+          () => {
+            const target = list.find(i => i.id === id);
+            if (!target) return;
+            target.archived = true;
+            target.archivedAt = new Date().toISOString();
+            logAccountEvent({ action: 'archive', type, entityId: id, entityName: ent.name, balanceBefore: bal, reason: 'أرشفة حساب له حركات' });
+            saveData();
+            populateDoctorSelect();
+            renderEntitiesList();
+            renderDashboard();
+            showToast('تمت أرشفة الحساب وبقيت بياناته في التقارير');
+          },
+          'نعم، أرشف الحساب'
+        );
+      });
+    }
+
+    function restoreEntity(type, id) {
+      const ent = entityList(type).find(i => i.id === id);
+      if (!ent) return;
+      delete ent.archived;
+      delete ent.archivedAt;
+      logAccountEvent({ action: 'restore', type, entityId: id, entityName: ent.name, reason: 'استرجاع حساب مؤرشف' });
+      saveData();
+      populateDoctorSelect();
+      renderEntitiesList();
+      renderDashboard();
+      showToast('تم استرجاع الحساب');
     }
 
     // ==================== قسم العمليات المالية (إضافة + تعديل + حذف السندات والمصروفات) ====================
@@ -4548,7 +4879,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           document.getElementById('fin-notify-label-text').textContent = 'إرسال إشعار السند وإجمالي الرصيد المستحق للطبيب';
         }
         partyLabel.textContent = 'اختر الطبيب';
-        partySelect.innerHTML = appData.doctors.map(d => `<option value="${d.id}">${d.name} (الرصيد: ${formatMoney(getDoctorBalance(d.id))})</option>`).join('');
+        partySelect.innerHTML = (isEdit ? appData.doctors : activeEntities(appData.doctors)).map(d => `<option value="${d.id}">${escEnt(d.name)} (الرصيد: ${formatMoney(getDoctorBalance(d.id))})</option>`).join('');
       } else if (finType === 'supplier_purchase') {
         titleEl.textContent = isEdit ? 'تعديل فاتورة شراء من مورد' : 'تسجيل فاتورة شراء آجل من مورد';
         partyWrap.classList.remove('hidden');
@@ -4559,7 +4890,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           document.getElementById('fin-notify-label-text').textContent = 'إرسال إشعار الفاتورة وإجمالي الرصيد المستحق للمورد';
         }
         partyLabel.textContent = 'اختر المورد';
-        partySelect.innerHTML = appData.suppliers.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+        partySelect.innerHTML = (isEdit ? appData.suppliers : activeEntities(appData.suppliers)).map(s => `<option value="${s.id}">${escEnt(s.name)}</option>`).join('');
       } else if (finType === 'supplier_payment') {
         titleEl.textContent = isEdit ? 'تعديل سند صرف لمورد' : 'سند صرف / سداد دفعة لمورد';
         partyWrap.classList.remove('hidden');
@@ -4569,7 +4900,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           document.getElementById('fin-notify-label-text').textContent = 'إرسال إشعار السداد وإجمالي الرصيد المستحق للمورد';
         }
         partyLabel.textContent = 'اختر المورد';
-        partySelect.innerHTML = appData.suppliers.map(s => `<option value="${s.id}">${s.name} (المستحق: ${formatMoney(getSupplierBalance(s.id))})</option>`).join('');
+        partySelect.innerHTML = (isEdit ? appData.suppliers : activeEntities(appData.suppliers)).map(s => `<option value="${s.id}">${escEnt(s.name)} (المستحق: ${formatMoney(getSupplierBalance(s.id))})</option>`).join('');
       } else if (finType === 'worker_tx' || finType === 'worker_payout' || finType === 'worker_wage' || finType === 'worker_commission') {
         titleEl.textContent = isEdit ? 'تعديل قيد / حركة عامل' : 'رواتب ونسب وسلف العمال';
         partyWrap.classList.remove('hidden');
@@ -4580,7 +4911,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           document.getElementById('fin-notify-label-text').textContent = 'إرسال إشعار الحركة وإجمالي الرصيد المستحق للعامل';
         }
         partyLabel.textContent = 'اختر الموظف / العامل';
-        partySelect.innerHTML = appData.workers.map(w => `<option value="${w.id}">${w.name} (المستحق: ${formatMoney(getWorkerBalance(w.id))})</option>`).join('');
+        partySelect.innerHTML = (isEdit ? appData.workers : activeEntities(appData.workers)).map(w => `<option value="${w.id}">${escEnt(w.name)} (المستحق: ${formatMoney(getWorkerBalance(w.id))})</option>`).join('');
         onWorkerSubtypeChange();
       } else if (finType === 'expense') {
         titleEl.textContent = isEdit ? 'تعديل سند صرف / مصروف' : 'سند صرف / مصروف تشغيل';
@@ -4636,19 +4967,29 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         <option value="vault:owner">صندوق المالك</option>
       </optgroup>`;
 
-      if (appData.doctors.length > 0) {
+      const actDocs = activeEntities(appData.doctors), actSups = activeEntities(appData.suppliers), actWrks = activeEntities(appData.workers);
+      if (actDocs.length > 0) {
         opts += `<optgroup label="أطباء الأسنان (العملاء)">` +
-          appData.doctors.map(d => `<option value="doctor:${d.id}">حـ/ ${d.name}</option>`).join('') +
+          actDocs.map(d => `<option value="doctor:${d.id}">حـ/ ${escEnt(d.name)}</option>`).join('') +
         `</optgroup>`;
       }
-      if (appData.suppliers.length > 0) {
+      if (actSups.length > 0) {
         opts += `<optgroup label="الموردون">` +
-          appData.suppliers.map(s => `<option value="supplier:${s.id}">حـ/ ${s.name}</option>`).join('') +
+          actSups.map(s => `<option value="supplier:${s.id}">حـ/ ${escEnt(s.name)}</option>`).join('') +
         `</optgroup>`;
       }
-      if (appData.workers.length > 0) {
+      if (actWrks.length > 0) {
         opts += `<optgroup label="عمال وفنيو المعمل">` +
-          appData.workers.map(w => `<option value="worker:${w.id}">حـ/ ${w.name}</option>`).join('') +
+          actWrks.map(w => `<option value="worker:${w.id}">حـ/ ${escEnt(w.name)}</option>`).join('') +
+        `</optgroup>`;
+      }
+      const arch = []
+        .concat(appData.doctors.filter(x => x.archived).map(x => ['doctor', x]))
+        .concat(appData.suppliers.filter(x => x.archived).map(x => ['supplier', x]))
+        .concat(appData.workers.filter(x => x.archived).map(x => ['worker', x]));
+      if (arch.length > 0) {
+        opts += `<optgroup label="حسابات مؤرشفة">` +
+          arch.map(([k, x]) => `<option value="${k}:${x.id}">حـ/ ${escEnt(x.name)} (مؤرشف)</option>`).join('') +
         `</optgroup>`;
       }
       opts += `<optgroup label="حسابات الإيرادات والمصروفات">
@@ -5752,13 +6093,17 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       if (category === 'summary') {
         const totalCasesRevenue = appData.cases.reduce((s, c) => s + Number(c.total), 0);
         const totalTeethAll = appData.cases.reduce((s, c) => s + (c.kind === 'removable' ? 0 : (Number(c.teethCount) || 0)), 0);
-        const otherIncome = appData.transactions.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
-        const totalRevenue = totalCasesRevenue + otherIncome;
+        const totalRevenue = -window.accJournal().reduce((s, l) => s + (l.dr[0] === '4' ? l.amt : 0) - (l.cr[0] === '4' ? l.amt : 0), 0);
+        const otherIncome = Math.round((totalRevenue - totalCasesRevenue) * 100) / 100;
 
-        const supplierPurchases = appData.transactions.filter(t => t.type === 'supplier_purchase').reduce((s, t) => s + Number(t.amount), 0);
-        const workerExpenses = appData.transactions.filter(t => t.type === 'worker_payout').reduce((s, t) => s + Number(t.amount), 0);
-        const generalExpenses = appData.transactions.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
+        // أساس الاستحقاق: الأرقام من دفتر اليومية نفسه حتى تتطابق مع قائمة الدخل
+        const journal = window.accJournal();
+        const sumAcc = test => Math.round(journal.reduce((s, l) => s + (test(l.dr) ? l.amt : 0) - (test(l.cr) ? l.amt : 0), 0) * 100) / 100;
+        const supplierPurchases = sumAcc(c => c === '5101');
+        const workerExpenses = sumAcc(c => c === '5201');
+        const generalExpenses = sumAcc(c => c[0] === '5' && c !== '5101' && c !== '5201');
         const totalExpenses = supplierPurchases + workerExpenses + generalExpenses;
+        const workerPaid = appData.transactions.filter(t => t.type === 'worker_payout').reduce((s, t) => s + Number(t.amount), 0);
         const netProfit = totalRevenue - totalExpenses;
 
         container.innerHTML = `
@@ -5791,14 +6136,15 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
                 <span class="font-bold text-rose-700">${formatMoney(supplierPurchases)}</span>
               </div>
               <div class="flex justify-between p-3 rounded-xl bg-rose-50/70">
-                <span class="text-slate-700 font-semibold">رواتب وسلف عمال المعمل:</span>
+                <span class="text-slate-700 font-semibold">أجور ونسب العمال المستحقة:</span>
                 <span class="font-bold text-rose-700">${formatMoney(workerExpenses)}</span>
               </div>
               <div class="flex justify-between p-3 rounded-xl bg-rose-50/70">
                 <span class="text-slate-700 font-semibold">مصروفات التشغيل العامة:</span>
                 <span class="font-bold text-rose-700">${formatMoney(generalExpenses)}</span>
               </div>
-              <div class="flex justify-between p-4 rounded-2xl bg-slate-900 text-white font-extrabold text-base mt-2">
+              <p class="text-[11px] text-slate-600 px-1">المصروف نقداً للعمال (يشمل السلف، ولا يدخل في الربح): ${formatMoney(workerPaid)}</p>
+            <div class="flex justify-between p-4 rounded-2xl bg-slate-900 text-white font-extrabold text-base mt-2">
                 <span>صافي الربح التقديري:</span>
                 <span class="${netProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${formatMoney(netProfit)}</span>
               </div>
@@ -6452,6 +6798,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
             workers: [],
             cases: [],
             transactions: [],
+            accountLog: [],
             nextReceiptNum: 1001
           };
           saveData();
@@ -9282,7 +9629,7 @@ window.addEventListener('DOMContentLoaded', () => {
     'handleSaveDoubleEntry', 'handleSaveEntity', 'handleSaveFinance', 'handleSaveItem', 'saveFinanceAndAddAnother', 'saveSettings',
     'saveCustomizer', 'settleMainVaultToOwner', 'czQuickAddItem', 'importBackup', 'cloudRestore', 'cloudSaveCfg', 'openFinanceModal',
     'openEditFinanceModal', 'openDoubleEntryModal', 'openEntityModal', 'openItemModal', 'openEditCaseModal', 'openMsgTemplateModal',
-    'openCustomizer', 'openWorkerJournalEntry', 'handleLogoUpload', 'clearLabLogo', 'saveMsgTemplate', 'resetDefaultMsgTemplate'];
+    'openCustomizer', 'openWorkerJournalEntry', 'handleLogoUpload', 'clearLabLogo', 'saveMsgTemplate', 'resetDefaultMsgTemplate', 'confirmDeleteEntity', 'restoreEntity', 'authPinSubmit'];
   function blockWrites() {
     BLOCK.forEach(n => {
       if (typeof window[n] === 'function' && !window[n].__ro) {
@@ -9857,7 +10204,7 @@ window.syncDeleteAccount = async function () {
     try { $('acc-printable').innerHTML = V[view](build()); } catch (e) { $('acc-printable').innerHTML = '<div class="text-rose-600 text-xs">تعذر عرض التقرير: ' + esc(e.message) + '</div>'; console.error(e); }
   }
   window.accRender = render;
-  window.accJournal = build;   // يُستخدم في فحص سلامة البيانات ومطابقة الأرصدة
+  window.accJournal = () => { init(); return build(); };   // يُستخدم في فحص سلامة البيانات ومطابقة الأرصدة
   window.accView = v => { view = v; render(); };
   window.accToggle = c => { closed.has(c) ? closed.delete(c) : closed.add(c); render(); };
   window.accLedger = c => { ledAcc = c; view = 'ledger'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
