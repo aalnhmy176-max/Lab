@@ -8042,7 +8042,12 @@ window.handleSaveFinance = function(e){
   }
   function repFileName(id){
     let t = '';
-    if(id === 'daily-journal-printable'){
+    if(id === 'acc-printable'){
+      // تقارير المحاسبة: اسم الملف هو عنوان التقرير المعروض مع فترته
+      const h = document.getElementById(id)?.firstElementChild?.children[1];
+      const f = document.getElementById('acc-from')?.value, to = document.getElementById('acc-to')?.value;
+      t = [h ? h.textContent.trim() : 'تقرير محاسبي', f ? 'من ' + f : '', to ? 'إلى ' + to : ''].filter(Boolean).join(' ');
+    } else if(id === 'daily-journal-printable'){
       const d = new Date(), p2 = n => String(n).padStart(2, '0');
       t = 'التقرير اليومي ' + toIndic(d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()));
     } else {
