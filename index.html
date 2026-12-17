@@ -3227,18 +3227,37 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       return { balance: totalIn - totalOut, totalIn, totalOut };
     }
 
+    // فهرس مؤقت للأرصدة: يعيش أثناء رسم الشاشة فقط، فلا توجد أرقام قديمة محفوظة
+    var balIdx = null;
+    function balTx(key) { return balIdx ? balIdx.tx.get(key) || [] : appData.transactions; }
+    function balCases(id) { return balIdx ? balIdx.cases.get(id) || [] : appData.cases; }
+    function withBalanceIndex(fn) {
+      return function () {
+        if (balIdx) return fn.apply(this, arguments);
+        const tx = new Map(), cases = new Map();
+        const add = (m, k, v) => { if (!k) return; const l = m.get(k); if (l) l.push(v); else m.set(k, [v]); };
+        appData.transactions.forEach(t => {
+          if (t.type === 'double_entry') { add(tx, t.debitAcc, t); if (t.creditAcc !== t.debitAcc) add(tx, t.creditAcc, t); }
+          else add(tx, t.partyId, t);
+        });
+        appData.cases.forEach(c => add(cases, c.doctorId, c));
+        balIdx = { tx, cases };
+        try { return fn.apply(this, arguments); } finally { balIdx = null; }
+      };
+    }
+
     function getDoctorBalance(doctorId) {
       const doc = appData.doctors.find(d => d.id === doctorId);
       if (!doc) return 0;
       const opening = Number(doc.openingBalance) || 0;
-      const casesTotal = appData.cases
+      const casesTotal = balCases(doctorId)
         .filter(c => c.doctorId === doctorId)
         .reduce((sum, c) => sum + Number(c.total), 0);
-      const paymentsTotal = appData.transactions
+      const paymentsTotal = balTx(doctorId)
         .filter(t => t.type === 'doctor_payment' && t.partyId === doctorId)
         .reduce((sum, t) => sum + Number(t.amount), 0);
       let deNet = 0;
-      appData.transactions.filter(t => t.type === 'double_entry').forEach(t => {
+      balTx('doctor:' + doctorId).filter(t => t.type === 'double_entry').forEach(t => {
         if (t.debitAcc === `doctor:${doctorId}`) deNet += Number(t.amount) || 0;
         if (t.creditAcc === `doctor:${doctorId}`) deNet -= Number(t.amount) || 0;
       });
@@ -3249,14 +3268,14 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const sup = appData.suppliers.find(s => s.id === supplierId);
       if (!sup) return 0;
       const opening = Number(sup.openingBalance) || 0;
-      const purchases = appData.transactions
+      const purchases = balTx(supplierId)
         .filter(t => t.type === 'supplier_purchase' && t.partyId === supplierId)
         .reduce((sum, t) => sum + Number(t.amount), 0);
-      const payments = appData.transactions
+      const payments = balTx(supplierId)
         .filter(t => t.type === 'supplier_payment' && t.partyId === supplierId)
         .reduce((sum, t) => sum + Number(t.amount), 0);
       let deNet = 0;
-      appData.transactions.filter(t => t.type === 'double_entry').forEach(t => {
+      balTx('supplier:' + supplierId).filter(t => t.type === 'double_entry').forEach(t => {
         // المورد دائن بطبيعته: الدائن يزيد مستحقه والمدين ينقصه
         if (t.creditAcc === `supplier:${supplierId}`) deNet += Number(t.amount) || 0;
         if (t.debitAcc === `supplier:${supplierId}`) deNet -= Number(t.amount) || 0;
@@ -3268,14 +3287,14 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const wrk = appData.workers.find(w => w.id === workerId);
       if (!wrk) return 0;
       const opening = Number(wrk.openingBalance) || 0;
-      const wages = appData.transactions
+      const wages = balTx(workerId)
         .filter(t => (t.type === 'worker_wage' || t.type === 'worker_commission') && t.partyId === workerId)
         .reduce((sum, t) => sum + Number(t.amount), 0);
-      const payouts = appData.transactions
+      const payouts = balTx(workerId)
         .filter(t => t.type === 'worker_payout' && t.partyId === workerId)
         .reduce((sum, t) => sum + Number(t.amount), 0);
       let deNet = 0;
-      appData.transactions.filter(t => t.type === 'double_entry').forEach(t => {
+      balTx('worker:' + workerId).filter(t => t.type === 'double_entry').forEach(t => {
         // العامل دائن بطبيعته: الدائن يزيد مستحقه والمدين ينقصه
         if (t.creditAcc === `worker:${workerId}`) deNet += Number(t.amount) || 0;
         if (t.debitAcc === `worker:${workerId}`) deNet -= Number(t.amount) || 0;
@@ -10640,6 +10659,47 @@ window.syncDeleteAccount = async function () {
   };
 })();
 
+</script>
+<script>
+if (typeof renderDashboard === "function") renderDashboard = withBalanceIndex(renderDashboard);
+if (typeof renderDebtors === "function") renderDebtors = withBalanceIndex(renderDebtors);
+if (typeof renderEntitiesList === "function") renderEntitiesList = withBalanceIndex(renderEntitiesList);
+
+// إدخال أسرع للحالة: أزرار آخر الأطباء، واختيار آخر صنف استخدمه الطبيب (بسعر القائمة)
+(function () {
+  const sel = document.getElementById('case-doctor'), item = document.getElementById('case-item-select');
+  if (!sel || !item) return;
+  const box = document.createElement('div');
+  box.className = 'flex flex-wrap gap-1.5 mt-2';
+  sel.after(box);
+  function chips() {
+    box.textContent = '';
+    const ids = [];
+    for (let i = appData.cases.length - 1; i >= 0 && ids.length < 4; i--) {
+      const id = appData.cases[i].doctorId;
+      if (!ids.includes(id) && [...sel.options].some(o => o.value === id)) ids.push(id);
+    }
+    ids.forEach(id => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = appData.doctors.find(d => d.id === id)?.name || '';
+      b.className = 'px-3 py-2 rounded-xl text-xs font-bold border ' + (sel.value === id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border-slate-200');
+      b.setAttribute('aria-pressed', sel.value === id);
+      b.onclick = () => { sel.value = id; sel.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('case-patient').focus(); };
+      box.appendChild(b);
+    });
+  }
+  sel.addEventListener('change', () => {
+    const last = [...appData.cases].reverse().find(c => c.doctorId === sel.value);
+    const it = last && appData.items.find(i => i.code === last.itemCode);
+    if (it && !item.value && [...item.options].some(o => o.value === it.id)) { item.value = it.id; onCaseItemChange(); }
+    chips();
+  });
+  sel.addEventListener('focus', chips);
+  document.getElementById('case-form').addEventListener('focusin', chips, { once: true });
+  new MutationObserver(chips).observe(sel, { childList: true });
+  chips();
+})();
 </script>
 </body>
 </html>
