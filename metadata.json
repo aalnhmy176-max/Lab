@@ -1,0 +1,8 @@
+{
+  "name": "نظام محاسبة معمل تركيبات الأسنان",
+  "description": "نظام محاسبة وإدارة متكامل لمعامل تركيبات الأسنان يعمل محلياً ومع المزامنة السحابية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
