@@ -1,5 +1,5 @@
 /* Service Worker - نظام المعمل. غيّر رقم VERSION عند كل تحديث للتطبيق ليحدّث الأجهزة. */
-const VERSION = 'lab-pwa-v31';
+const VERSION = 'lab-pwa-v32';
 // ملفات لا يعمل التطبيق بدونها: فشل تخزينها يُفشل التثبيت فيبقى الإصدار القديم يعمل
 const CORE_REQUIRED = ['./', './index.html', './tailwind.css', './security-guard.js'];
 // ملفات ثانوية (أيقونات وبيان التطبيق): غيابها لا يجب أن يُفشل التثبيت
