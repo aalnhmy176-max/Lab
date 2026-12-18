@@ -5368,92 +5368,138 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       openModal('finance-modal');
     }
 
-    function handleSaveFinance(e) {
-      e.preventDefault();
-      const editId = document.getElementById('fin-edit-id').value;
-      const rawType = document.getElementById('fin-type').value;
-      let type = rawType;
-      if (rawType === 'worker_tx') type = document.getElementById('fin-worker-subtype').value;
+    // ==================== حفظ الحركة المالية: مسار واحد موحّد ====================
+    // الترتيب الثابت داخل handleSaveFinance:
+    //   readFinanceForm ← validateFinancePayload ← assertPeriodNotLocked ← buildFinanceRecord
+    //   ← persistFinanceRecord (saveData يلتقط سجل التدقيق تلقائياً بمقارنة اللقطات) ← afterFinanceSaved
+    // قاعدة: لا يُعاد إسناد window.handleSaveFinance ولا يُغلَّف من أي سكربت آخر؛ أي فحص جديد يُضاف هنا كدالة مساعدة.
+    // ملاحظة محاسبية: دفتر القيد المزدوج (accJournal) يُشتق من الحركات المخزّنة عند القراءة، فالحفظ يكتب سجلاً واحداً فقط.
+    const FIN_OWNER_TYPES = ['owner_deposit', 'owner_withdraw'];
 
-      const partyId = document.getElementById('fin-party-id').value;
-      const vault = document.getElementById('fin-vault').value || 'main';
-      const category = document.getElementById('fin-category').value.trim();
-      const amount = parseFloat(document.getElementById('fin-amount').value) || 0;
-      const date = document.getElementById('fin-date').value;
-      const note = document.getElementById('fin-note').value.trim();
-      const voucherNo = (document.getElementById('fin-voucher-no')?.value || '').trim();
-      const ownerSourceVal = document.getElementById('fin-owner-source').value;
-      const fromMainVault = (type === 'owner_deposit' && ownerSourceVal === 'transfer_from_main');
-      const toMainVault = (type === 'owner_withdraw' && ownerSourceVal === 'transfer_to_main');
+    function readFinanceForm() {
+      const $v = id => document.getElementById(id).value;
+      const rawType = $v('fin-type');
+      const type = rawType === 'worker_tx' ? $v('fin-worker-subtype') : rawType;
+      const ownerSource = $v('fin-owner-source');
+      return {
+        editId: $v('fin-edit-id'),
+        rawType,
+        type,
+        partyId: $v('fin-party-id'),
+        vault: $v('fin-vault') || 'main',
+        category: $v('fin-category').trim(),
+        amount: parseFloat($v('fin-amount')) || 0,
+        date: $v('fin-date'),
+        note: $v('fin-note').trim(),
+        voucherNo: (document.getElementById('fin-voucher-no')?.value || '').trim(),
+        fromMainVault: (type === 'owner_deposit' && ownerSource === 'transfer_from_main'),
+        toMainVault: (type === 'owner_withdraw' && ownerSource === 'transfer_to_main')
+      };
+    }
 
-      if (amount <= 0) {
+    function validateFinancePayload(f) {
+      if (f.amount <= 0) {
         showToast('يرجى إدخال مبلغ صحيح', 'error');
-        return;
+        return false;
       }
+      return true;
+    }
 
-      const oldTx = editId ? appData.transactions.find(t => t.id === editId) : null;
-      if (!closedGate([oldTx && oldTx.date, date], editId ? 'تعديل حركة مالية' : 'إضافة حركة مالية', () => handleSaveFinance(e))) return;
+    // بوابة الإقفال: تسبق أي كتابة. عند الرفض لا يصل التنفيذ إلى persistFinanceRecord ولا إلى saveData (فلا سجل تدقيق).
+    // مع رمز القفل تُعاد العملية كاملة عبر handleSaveFinance والعلم __gateBypass مرفوع (انظر closedGate).
+    function assertPeriodNotLocked(f, e) {
+      const oldTx = f.editId ? appData.transactions.find(t => t.id === f.editId) : null;
+      return closedGate([oldTx && oldTx.date, f.date], f.editId ? 'تعديل حركة مالية' : 'إضافة حركة مالية', () => handleSaveFinance(e));
+    }
 
+    // رصيد صندوق مع استبعاد حركة معيّنة (عند تعديل حركة لا تُحسب مرتين). القائمة الأصلية تُستعاد دائماً.
+    function vaultBalanceExcluding(vaultMode, excludeId) {
+      const keep = appData.transactions;
+      if (excludeId) appData.transactions = keep.filter(t => t.id !== excludeId);
+      try { return getVaultStats(vaultMode).balance; } finally { appData.transactions = keep; }
+    }
+
+    // حارس الأرصدة بين الصناديق: لا يُسحب من صندوق أكثر من رصيده (تحويل العام←المالك، أو أي سحب من المالك).
+    // يعمل بعد assertPeriodNotLocked، وقبل أي كتابة.
+    function assertVaultBalanceSufficient(f, e) {
+      let from = null;
+      if (f.type === 'owner_deposit' && f.fromMainVault) from = 'main';
+      else if (f.type === 'owner_withdraw') from = 'owner';
+      if (!from || !(f.amount > 0)) return true;
+      let bal;
+      try { bal = vaultBalanceExcluding(from, f.editId); }
+      catch (err) { console.error(err); return true; }   // سلوك موروث: فشل الحساب لا يمنع الحفظ (للمراجعة لاحقاً)
+      if (f.amount > bal) {
+        e.preventDefault();
+        showToast('الرصيد غير كافٍ في ' + (from === 'main' ? 'الصندوق العام' : 'صندوق المالك') + ' (المتاح ' + formatMoney(bal) + ')', 'error');
+        return false;
+      }
+      return true;
+    }
+
+    // يبني حقول السجل فقط (بدون id)؛ الدفتر المزدوج يُشتق منها عند القراءة
+    function buildFinanceRecord(f) {
+      return {
+        type: f.type,
+        vault: FIN_OWNER_TYPES.includes(f.type) ? 'owner' : f.vault,
+        fromMainVault: f.fromMainVault,
+        toMainVault: f.toMainVault,
+        partyId: f.partyId || null,
+        category: f.category || null,
+        voucherNo: f.voucherNo,
+        amount: f.amount,
+        date: f.date,
+        note: f.note
+      };
+    }
+
+    // الكتابة الوحيدة: تعديل سجل موجود أو إضافة سجل جديد ثم saveData()
+    function persistFinanceRecord(fields, editId) {
       if (editId) {
         const idx = appData.transactions.findIndex(t => t.id === editId);
-        if (idx !== -1) {
-          appData.transactions[idx] = {
-            ...appData.transactions[idx],
-            type,
-            vault: (type === 'owner_deposit' || type === 'owner_withdraw') ? 'owner' : vault,
-            fromMainVault,
-            toMainVault,
-            partyId: partyId || null,
-            category: category || null,
-            voucherNo,
-            amount,
-            date,
-            note
-          };
-        }
+        // سلوك موروث: إن لم يُعثر على السجل لا يتغير شيء لكن يُنفَّذ الحفظ ورسالة النجاح (للمراجعة لاحقاً)
+        if (idx !== -1) appData.transactions[idx] = { ...appData.transactions[idx], ...fields };
         saveData();
-        closeModal('finance-modal');
-        renderFinanceList();
-        renderDailyJournal();
-        renderDashboard();
-        showToast('تم تعديل السند / القيد وتحديث الأرصدة بنجاح');
-        return;
+        return { isEdit: true, record: idx !== -1 ? appData.transactions[idx] : null };
       }
-
-      appData.transactions.push({
-        id: 'tx_' + Date.now(),
-        type,
-        vault: (type === 'owner_deposit' || type === 'owner_withdraw') ? 'owner' : vault,
-        fromMainVault,
-        toMainVault,
-        partyId: partyId || null,
-        category: category || null,
-        voucherNo,
-        amount,
-        date,
-        note
-      });
-
+      const record = { id: 'tx_' + Date.now(), ...fields };
+      appData.transactions.push(record);
       saveData();
+      return { isEdit: false, record };
+    }
+
+    // الواجهة والإشعارات بعد نجاح الحفظ (لا تكتب في البيانات)
+    function afterFinanceSaved(f, saved) {
       closeModal('finance-modal');
       renderFinanceList();
       renderDailyJournal();
       renderDashboard();
+      if (saved.isEdit) {
+        showToast('تم تعديل السند / القيد وتحديث الأرصدة بنجاح');
+        return;
+      }
       showToast('تم حفظ الحركة المالية بنجاح');
-      if (type !== 'owner_deposit' && type !== 'owner_withdraw') { stickyEntryDate = date; updateWorkDateBar(); }
-      if (voucherNo && appData.transactions.some(x => x.voucherNo === voucherNo && x.type === type && x.id !== appData.transactions[appData.transactions.length - 1].id)) {
-        setTimeout(() => showToast('تنبيه: رقم السند ' + voucherNo + ' مستخدم من قبل في سند آخر من نفس النوع', 'error'), 600);
+      if (!FIN_OWNER_TYPES.includes(f.type)) { stickyEntryDate = f.date; updateWorkDateBar(); }
+      if (f.voucherNo && appData.transactions.some(x => x.voucherNo === f.voucherNo && x.type === f.type && x.id !== saved.record.id)) {
+        setTimeout(() => showToast('تنبيه: رقم السند ' + f.voucherNo + ' مستخدم من قبل في سند آخر من نفس النوع', 'error'), 600);
       }
 
       // إرسال رسالة إشعار السند المخصصة (للطبيب أو المورد أو العامل) عبر واتساب أو SMS
-      const isNotifiableType = (rawType === 'doctor_payment' || rawType === 'supplier_purchase' || rawType === 'supplier_payment' || rawType === 'worker_tx');
-      if (isNotifiableType && document.getElementById('fin-send-notify').checked && partyId) {
-        const lastSavedTx = appData.transactions[appData.transactions.length - 1];
-        if (lastSavedTx) {
-          const channel = document.getElementById('fin-notify-channel').value;
-          sendFinanceTxNotification(lastSavedTx.id, channel);
-        }
+      const isNotifiableType = (f.rawType === 'doctor_payment' || f.rawType === 'supplier_purchase' || f.rawType === 'supplier_payment' || f.rawType === 'worker_tx');
+      if (isNotifiableType && document.getElementById('fin-send-notify').checked && f.partyId) {
+        const channel = document.getElementById('fin-notify-channel').value;
+        sendFinanceTxNotification(saved.record.id, channel);
       }
+    }
+
+    function handleSaveFinance(e) {
+      e.preventDefault();
+      const f = readFinanceForm();
+      if (!validateFinancePayload(f)) return;
+      if (!assertPeriodNotLocked(f, e)) return;
+      if (!assertVaultBalanceSufficient(f, e)) return;
+      const saved = persistFinanceRecord(buildFinanceRecord(f), f.editId);
+      afterFinanceSaved(f, saved);
     }
 
     function confirmDeleteFinance(txId) {
@@ -7596,14 +7642,6 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const tx = appData.transactions.find(t => t.id === id), el = document.getElementById('fin-voucher-no');
       if(tx && el && tx.type !== 'double_entry') el.value = tx.voucherNo || '';
     };
-    const _czSaveFin = window.handleSaveFinance;
-    window.handleSaveFinance = function(e){
-      const editId = document.getElementById('fin-edit-id').value, v = document.getElementById('fin-voucher-no').value.trim(), before = appData.transactions.length;
-      _czSaveFin(e);
-      if(!document.getElementById('finance-modal').classList.contains('hidden')) return;
-      const tx = editId ? appData.transactions.find(t => t.id === editId) : (appData.transactions.length > before ? appData.transactions[appData.transactions.length - 1] : null);
-      if(tx && (tx.voucherNo || '') !== v){ tx.voucherNo = v; saveData(); if(typeof renderFinanceList === 'function') renderFinanceList(); }
-    };
     // ترحيل إعدادات أعمدة كشف الحساب للترتيب الجديد (مع الاحتفاظ بالأعمدة المضافة يدوياً)
     window.addEventListener('DOMContentLoaded', () => {
       const cu = appData.settings && appData.settings.custom;
@@ -7624,16 +7662,6 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       });
     });
     // ==================== رقم الإرسالية في الحالات ====================
-    const _czSaveCase = window.handleSaveCase;
-    window.handleSaveCase = function(e){
-      const el = document.getElementById('case-shipment'), v = el ? el.value.trim() : '', before = appData.cases.length;
-      _czSaveCase(e);
-      if(appData.cases.length > before){
-        appData.cases[appData.cases.length - 1].shipmentNo = v; saveData();
-        if(el) el.value = '';
-        if(typeof renderCasesList === 'function') renderCasesList();
-      }
-    };
     const _czOpenEditCase = window.openEditCaseModal;
     window.openEditCaseModal = function(id){
       _czOpenEditCase(id);
@@ -8016,25 +8044,6 @@ function dsgSave(){ dsgRead(); appData.settings.dsg = dsgCur; saveData(); closeD
 function dsgReset(){ delete appData.settings.dsg; saveData(); closeDsg(); renderStatement(); showToast('تمت استعادة التصميم الافتراضي'); }
 
 
-// ==================== حماية الأرصدة بين الصناديق ====================
-const _grdSaveFin = window.handleSaveFinance;
-window.handleSaveFinance = function(e){
-  try{
-    const g = id => document.getElementById(id), raw = g('fin-type').value, type = raw === 'worker_tx' ? g('fin-worker-subtype').value : raw;
-    const amt = parseFloat(g('fin-amount').value) || 0, src = g('fin-owner-source').value, editId = g('fin-edit-id').value;
-    const vault = (type === 'owner_deposit' || type === 'owner_withdraw') ? 'owner' : (g('fin-vault').value || 'main');
-    let from = null;
-    if(type === 'owner_deposit' && src === 'transfer_from_main') from = 'main';
-    else if(type === 'owner_withdraw') from = 'owner';
-    if(from && amt > 0){
-      const keep = appData.transactions; let bal = 0;
-      if(editId) appData.transactions = keep.filter(t => t.id !== editId);
-      try{ bal = getVaultStats(from).balance; } finally { appData.transactions = keep; }
-      if(amt > bal){ e.preventDefault(); showToast('الرصيد غير كافٍ في ' + (from === 'main' ? 'الصندوق العام' : 'صندوق المالك') + ' (المتاح ' + formatMoney(bal) + ')', 'error'); return; }
-    }
-  }catch(err){ console.error(err); }
-  return _grdSaveFin(e);
-};
 </script>
 
 <script>

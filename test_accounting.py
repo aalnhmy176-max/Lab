@@ -212,6 +212,98 @@ try:
     check('شاشة السجل تعرض الأحداث', 'إقفال' in txt and 'فتح' in txt, txt[:80])
     ev(g, "()=>{appData.settings.pinEnabled=false}")
 
+    # 12-ب) مسار حفظ الحركة المالية: الإقفال أولاً، حارس الصناديق، رقم السند
+    FINX = """(o)=>{const set=(id,v)=>{const el=document.getElementById(id); if(!el) return;
+          if(el.tagName==='SELECT' && !Array.from(el.options).some(x=>x.value===v)) el.add(new Option(v,v));
+          el.value=v};
+        set('fin-edit-id',o.edit||''); set('fin-type',o.type||'expense'); set('fin-party-id',o.party||''); set('fin-vault',o.vault||'main'); set('fin-category','');
+        set('fin-amount',o.amount); set('fin-date',o.date); set('fin-note','t'); set('fin-voucher-no',o.voucher||''); set('fin-owner-source',o.owner||'');
+        const n=appData.transactions.length; handleSaveFinance({preventDefault(){}}); return appData.transactions.length-n}"""
+    ev(g, "()=>{delete appData.settings.closedThrough; appData.settings.pinEnabled=false; appData.auditLog=[]; auditBaseline()}")
+
+    # رفض الحفظ أثناء الإقفال: لا حفظ ولا تدقيق ولا تغيير في البيانات
+    ev(g, """()=>{appData.settings.closedThrough='2026-11-30'; appData.settings.pinEnabled=false; appData.auditLog=[];
+        window.__spy={save:0,toast:[]}; window.__origSave=window.saveData; window.__origToast=window.showToast;
+        window.saveData=function(){window.__spy.save++; return window.__origSave.apply(this,arguments)};
+        window.showToast=function(m,t){window.__spy.toast.push(m); return window.__origToast.apply(this,arguments)};
+        window.__txBefore=JSON.stringify(appData.transactions)}""")
+    n = g.evaluate(FINX, {'amount': 5, 'date': '2026-11-10'})
+    sp = ev(g, "()=>({save:window.__spy.save, toast:window.__spy.toast, same:JSON.stringify(appData.transactions)===window.__txBefore, audit:appData.auditLog.length})")
+    check('الحفظ أثناء الإقفال يُرفض: لا سجل جديد ولا تغيير في الحركات', n == 0 and sp['same'], sp)
+    check('الحفظ أثناء الإقفال لا يستدعي saveData ولا يكتب في سجل التدقيق', sp['save'] == 0 and sp['audit'] == 0, sp)
+    check('الرفض أثناء الإقفال يُبلغ المستخدم برسالة الفترة المقفلة', any('مقفلة' in m for m in sp['toast']), sp)
+    ev(g, "()=>{window.saveData=window.__origSave; window.showToast=window.__origToast; delete appData.settings.closedThrough}")
+
+    # رقم السند يُحفظ مقصوصاً عند الإضافة والتعديل
+    g.evaluate(FINX, {'amount': 3, 'date': '2026-12-09', 'voucher': '  V-77 '})
+    v1 = ev(g, "()=>appData.transactions[appData.transactions.length-1]")
+    check('رقم السند يُحفظ مقصوصاً عند الإضافة', v1['voucherNo'] == 'V-77', v1)
+    g.evaluate(FINX, {'amount': 3, 'date': '2026-12-09', 'voucher': 'V-78', 'edit': v1['id']})
+    v2 = ev(g, "()=>appData.transactions.find(t=>t.id==='%s')" % v1['id'])
+    check('رقم السند يُحفظ عند التعديل', v2['voucherNo'] == 'V-78' and v2['amount'] == 3, v2)
+
+    # رقم الإرسالية يُحفظ مع الحالة الجديدة (الأساس يحفظه، فلا حاجة لغلاف يعيد حفظه)
+    r = ev(g, """()=>{const set=(id,v)=>{const el=document.getElementById(id); if(el) el.value=v};
+        try{populateDoctorSelect(); populateCaseItemsSelect()}catch(_){}
+        set('case-doctor','d1'); set('case-patient','ش'); set('case-item-select','i1'); set('case-teeth-count','1'); set('case-unit-price','10');
+        set('case-date','2026-12-07'); set('case-note',''); set('case-shipment','  S-5 '); appData.settings.openReceiptAfterSave=false;
+        const n=appData.cases.length; handleSaveCase({preventDefault(){}});
+        const c=appData.cases[appData.cases.length-1]; return {added:appData.cases.length-n, ship:c.shipmentNo, cleared:document.getElementById('case-shipment').value}}""")
+    check('رقم الإرسالية يُحفظ مقصوصاً مع الحالة الجديدة ويُفرَّغ الحقل', r['added'] == 1 and r['ship'] == 'S-5' and r['cleared'] == '', r)
+    ev(g, "()=>{appData.auditLog=[]; auditBaseline()}")
+
+    # حارس الأرصدة بين الصناديق
+    b0 = ev(g, "()=>getVaultStats('owner').balance")
+    check('إيداع خارجي في صندوق المالك ينجح', g.evaluate(FINX, {'type': 'owner_deposit', 'owner': 'external', 'amount': 100, 'date': '2026-12-10'}) == 1)
+    b1 = ev(g, "()=>getVaultStats('owner').balance")
+    check('رصيد صندوق المالك يزيد بمقدار الإيداع', abs((b1 - b0) - 100) < 0.001, [b0, b1])
+    n = g.evaluate(FINX, {'type': 'owner_withdraw', 'owner': 'transfer_to_main', 'amount': b1 + 1, 'date': '2026-12-10'})
+    check('سحب أكبر من رصيد صندوق المالك يُرفض', n == 0 and abs(ev(g, "()=>getVaultStats('owner').balance") - b1) < 0.001)
+    n = g.evaluate(FINX, {'type': 'owner_withdraw', 'owner': 'transfer_to_main', 'amount': b1, 'date': '2026-12-10'})
+    wid = ev(g, "()=>appData.transactions[appData.transactions.length-1].id")
+    check('سحب بكامل الرصيد يُقبل ويصفّر الصندوق', n == 1 and abs(ev(g, "()=>getVaultStats('owner').balance")) < 0.001)
+    g.evaluate(FINX, {'type': 'owner_withdraw', 'owner': 'transfer_to_main', 'amount': b1 + 1, 'date': '2026-12-10', 'edit': wid})
+    check('تعديل سحب إلى مبلغ أكبر من المتاح يُرفض (المبلغ لا يتغير)', ev(g, "()=>appData.transactions.find(t=>t.id==='%s').amount" % wid) == b1)
+    g.evaluate(FINX, {'type': 'owner_withdraw', 'owner': 'transfer_to_main', 'amount': b1, 'date': '2026-12-10', 'edit': wid})
+    check('تعديل سحب بنفس المبلغ لا يحسب السحب نفسه مرتين', ev(g, "()=>appData.transactions.find(t=>t.id==='%s').amount" % wid) == b1)
+    ev(g, "()=>{appData.auditLog=[]; auditBaseline()}")
+
+    # 12-ج) المسار الموحّد: لا تغليف، والترتيب ثابت، والإقفال يسبق الحارس ولا تصل العملية المرفوضة للحفظ أو التدقيق
+    import re
+    html = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
+    wraps = re.findall(r'window\.handleSaveFinance\s*=(?!=)|=\s*window\.handleSaveFinance\s*;', html)
+    check('لا يوجد تغليف أو إعادة إسناد لـ handleSaveFinance في الملف', not wraps, wraps)
+    check('تعريف handleSaveFinance واحد فقط', len(re.findall(r'function\s+handleSaveFinance\s*\(', html)) == 1)
+    src = ev(g, "()=>handleSaveFinance.toString()")
+    order = [src.find(n) for n in ('validateFinancePayload', 'assertPeriodNotLocked', 'assertVaultBalanceSufficient', 'persistFinanceRecord')]
+    check('ترتيب المسار: التحقق ثم الإقفال ثم حارس الرصيد ثم الحفظ', all(i >= 0 for i in order) and order == sorted(order), order)
+
+    ev(g, """()=>{window.__p={persist:0,save:0,toast:[]}; window.__op=window.persistFinanceRecord; window.__os=window.saveData; window.__ot=window.showToast;
+        window.persistFinanceRecord=function(){window.__p.persist++; return window.__op.apply(this,arguments)};
+        window.saveData=function(){window.__p.save++; return window.__os.apply(this,arguments)};
+        window.showToast=function(m){window.__p.toast.push(m); return window.__ot.apply(this,arguments)};
+        appData.settings.closedThrough='2026-12-31'; appData.settings.pinEnabled=false; appData.auditLog=[]; auditBaseline()}""")
+    ownBal = ev(g, "()=>getVaultStats('owner').balance")
+    n = g.evaluate(FINX, {'type': 'owner_withdraw', 'owner': 'transfer_to_main', 'amount': ownBal + 50, 'date': '2026-12-10'})
+    sp = ev(g, "()=>({p:window.__p.persist, s:window.__p.save, t:window.__p.toast, a:appData.auditLog.length})")
+    check('فترة مقفلة + رصيد غير كافٍ: يُرفض ولا يصل إلى persistFinanceRecord ولا saveData ولا التدقيق',
+          n == 0 and sp['p'] == 0 and sp['s'] == 0 and sp['a'] == 0, sp)
+    check('فحص الإقفال يسبق حارس الرصيد (رسالة الإقفال لا رسالة الرصيد)',
+          any('مقفلة' in m for m in sp['t']) and not any('الرصيد غير كافٍ' in m for m in sp['t']), sp)
+
+    # مع الرمز: لا حفظ قبل إدخاله، والتنفيذ بعده يمرّ من نفس المسار مرة واحدة فقط
+    ev(g, "()=>{appData.settings.pinEnabled=true; appData.settings.pinCode='1234'; window.__p.persist=0; window.__p.save=0; appData.auditLog=[]}")
+    n = g.evaluate(FINX, {'amount': 4, 'date': '2026-12-12'})
+    sp = ev(g, "()=>({p:window.__p.persist, s:window.__p.save, pin:!document.getElementById('auth-pin-modal').classList.contains('hidden')})")
+    check('مع الرمز: الطلب المقفل يوقف الحفظ ويطلب الرمز', n == 0 and sp['p'] == 0 and sp['s'] == 0 and sp['pin'], sp)
+    ev(g, "()=>{document.getElementById('auth-pin-input').value='0000'; authPinSubmit()}")
+    check('رمز خاطئ: لا يصل إلى الحفظ', ev(g, "()=>window.__p.persist") == 0)
+    ev(g, "()=>{document.getElementById('auth-pin-input').value='1234'; authPinSubmit()}")
+    r = ev(g, "()=>({p:window.__p.persist, saved:appData.transactions.some(t=>t.date==='2026-12-12'&&t.amount===4), x:(appData.auditLog.filter(e=>e.a==='إضافة').pop()||{}).x})")
+    check('رمز صحيح: يمرّ من المسار نفسه مرة واحدة ويُوسَم في التدقيق', r['p'] == 1 and r['saved'] and r['x'] == 1, r)
+    ev(g, """()=>{window.persistFinanceRecord=window.__op; window.saveData=window.__os; window.showToast=window.__ot;
+        delete appData.settings.closedThrough; appData.settings.pinEnabled=false; appData.auditLog=[]; auditBaseline()}""")
+
     # 13) السجل يبقى بعد إعادة تحميل الصفحة
     ev(g, "()=>{appData.auditLog=[{id:'au_keep',at:new Date().toISOString(),by:'x',a:'تعديل',k:'حالة',d:{}}]; saveData(); if(typeof persistNow==='function') persistNow()}")
     g.wait_for_timeout(500); g.reload(); g.wait_for_timeout(2500)
