@@ -1,7 +1,7 @@
-/* Service Worker - نظام المعمل. غيّر رقم VERSION عند كل تحديث للتطبيق ليحدّث الأجهزة. */
-const VERSION = 'lab-pwa-v46';
+/* Service Worker - نظام المعمل. رقم VERSION يُولَّد تلقائياً من build.mjs (بصمة المحتوى)؛ لا تعدّله يدوياً. */
+const VERSION = 'lab-pwa-608c8871';
 // ملفات لا يعمل التطبيق بدونها: فشل تخزينها يُفشل التثبيت فيبقى الإصدار القديم يعمل
-const CORE_REQUIRED = ['./', './index.html', './tailwind.css', './security-guard.js', './ux-smooth.js', './ux-smooth.css', './responsive.css', './app.css', './ux-home.js', './smart-select.js', './cases-report.js', './payment-request.js', './layout-option.js', './pwa-backup.js', './statement-designer.js'];
+const CORE_REQUIRED = ['./', './index.html', './tailwind.css', './security-guard.js'];
 // ملفات ثانوية (أيقونات وبيان التطبيق): غيابها لا يجب أن يُفشل التثبيت
 const CORE_OPTIONAL = ['./manifest.webmanifest', './icon-192.png', './icon-512.png',
   './icon-maskable-512.png', './apple-touch-icon.png', './favicon.svg'];
