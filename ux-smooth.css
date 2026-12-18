@@ -1,0 +1,50 @@
+  /* ===== تطوير السلاسة والتمرير (يحافظ على كل التصميم السابق) ===== */
+
+  /* 1) إصلاح عدم الوصول لأسفل الصفحة: القاعدة القديمة كانت تُلغي مساحة شريط التنقل السفلي */
+  html body{ padding-bottom:calc(96px + env(safe-area-inset-bottom)); }
+  html{ -webkit-overflow-scrolling:touch; scroll-padding-top:calc(64px + env(safe-area-inset-top)); }
+
+  /* 2) الارتداد المطاطي كالآيفون: مفعّل أصلياً على iOS، ومعطّل على أندرويد (يمنع تحديث الصفحة بالخطأ) ويُستبدل بتأثير JS */
+  html body{ overscroll-behavior-y:contain; }
+  @supports (-webkit-touch-callout:none){ html, html body{ overscroll-behavior-y:auto; } }
+
+  /* 3) ارتفاعات تراعي شريط المتصفح في الجوال */
+  @supports (height:100dvh){
+    html body #app-shell{ min-height:100dvh; }
+    html body .max-h-\[90vh\]{ max-height:90dvh; }
+    html body .max-h-\[92vh\]{ max-height:92dvh; }
+  }
+
+  /* 4) الشريط العلوي والسفلي يحترمان الحواف الآمنة (النوتش وشريط الهوم) */
+  html body #app-shell > nav{ padding-bottom:calc(.375rem + env(safe-area-inset-bottom)); }
+  @media (display-mode: standalone){
+    html body{ padding-top:0; }
+    html body #app-shell > header{ padding-top:calc(.5rem + env(safe-area-inset-top)); }
+  }
+
+  /* 5) حركات ناعمة بنمط زنبركي */
+  @keyframes uxTabIn{ from{opacity:0;transform:translate3d(0,14px,0)} to{opacity:1;transform:none} }
+  @keyframes uxFade{ from{opacity:0} to{opacity:1} }
+  @keyframes uxSheet{ from{opacity:0;transform:translate3d(0,44px,0) scale(.97)} to{opacity:1;transform:none} }
+  .tab-section:not(.hidden){ animation:uxTabIn .34s cubic-bezier(.22,1,.36,1) backwards; }
+  [id$="-modal"].fixed:not(.hidden){ animation:uxFade .2s ease-out backwards; }
+  [id$="-modal"].fixed:not(.hidden) > div{ animation:uxSheet .4s cubic-bezier(.2,1.12,.3,1) backwards; will-change:transform; }
+  .nav-btn{ transition:transform .2s cubic-bezier(.3,1.5,.5,1), color .2s, background-color .2s; }
+  .nav-btn:active{ transform:scale(.88); }
+  button:not(.nav-btn):active{ transition:transform .12s; }
+
+  /* 6) نوافذ وجداول: تمرير داخلي سلس لا يحرّك الصفحة خلفه */
+  [id$="-modal"].fixed, [id$="-modal"].fixed > div{ overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+  .overflow-x-auto{ -webkit-overflow-scrolling:touch; overscroll-behavior-x:contain; }
+
+  /* 7) قفل تمرير الصفحة خلف النافذة المفتوحة */
+  html:has(.fixed.inset-0:not(.hidden)){ overflow:hidden; }
+
+
+  /* 8) أداء التمرير: طبقات مستقلة للأشرطة الثابتة وإزالة ما يسبب إعادة رسم أثناء السحب */
+  html body #app-shell > header, html body #app-shell > nav{ will-change:transform; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+  @supports (overflow:clip){ html{ overflow-x:clip; } }
+  @media (prefers-reduced-motion:reduce){
+    .tab-section, [id$="-modal"].fixed, [id$="-modal"].fixed > div, .nav-btn{ animation:none !important; transition:none !important; }
+  }
+  @media print{ html body{ padding:0 !important; } html body #app-shell > nav{ display:none; } }
