@@ -1,0 +1,227 @@
+# اختبارات المحاسبة الموسّعة. التشغيل من أي مكان:  python3 tests/test_accounting.py   (تحتاج playwright)
+import subprocess, time, sys, os
+from playwright.sync_api import sync_playwright
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # جذر المشروع (حيث index.html)
+PORT = 8765
+srv = subprocess.Popen(['python3', '-m', 'http.server', str(PORT), '--bind', '127.0.0.1'], cwd=ROOT,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(1)
+
+fails, skips = [], []
+def check(name, cond, extra=''):
+    print(('PASS ' if cond else 'FAIL ') + name, '' if cond else extra)
+    if not cond: fails.append(name)
+def skip(name, why):
+    print('SKIP ' + name + ' (' + why + ')'); skips.append(name)
+
+# بيانات اختبار ثابتة؛ نعطّل الرفع للسحابة، والحفظ المحلي يجري في متصفح الاختبار المؤقت فقط
+SETUP = '''()=>{['lic-gate','sync-ov'].forEach(i=>document.getElementById(i)?.remove());
+ window.cloudSchedule=()=>{}; window.syncSchedule=()=>{};
+ appData.doctors=[{id:'d1',name:'أحمد',openingBalance:100},{id:'d2',name:'خالد',openingBalance:0}];
+ appData.suppliers=[{id:'s1',name:'مورد',openingBalance:0}];
+ appData.workers=[{id:'w1',name:'عامل',openingBalance:0}];
+ appData.items=[{id:'i1',code:'Z',name:'زيركون',price:50}];
+ appData.cases=[{id:'c1',receiptNo:1,doctorId:'d1',patientName:'م',prosthesisType:'زيركون',total:1000,teethCount:2,itemCode:'Z',unitPrice:500,date:'2026-11-05'}];
+ const T=(id,type,amount,x)=>Object.assign({id,type,amount,date:'2026-12-01',partyId:'w1',vault:'main'},x);
+ appData.transactions=[T('t1','worker_wage',300),T('t2','worker_payout',500),T('t3','supplier_purchase',100,{partyId:'s1'}),T('t4','expense',50,{partyId:''}),T('t5','income',20,{partyId:''})];
+ appData.settings=appData.settings||{}; appData.settings.pinEnabled=false; appData.accountLog=[]; delete appData.settings.closedThrough; appData.auditLog=[]; auditBaseline(); return 1}'''
+
+def ev(g, js): return g.evaluate(js)
+
+try:
+  with sync_playwright() as p:
+    b = p.chromium.launch(); g = b.new_page(); errs = []
+    g.on('pageerror', lambda e: errs.append(str(e)))
+    g.goto(f'http://127.0.0.1:{PORT}/index.html'); g.wait_for_timeout(2500)
+    ev(g, SETUP)
+
+    # 1) الربح على أساس الاستحقاق: 1000+20-100-300-50
+    profit = ev(g, "()=>{const L=accJournal(); const n=c=>L.reduce((s,l)=>s+(l.dr[0]==c?l.amt:0)-(l.cr[0]==c?l.amt:0),0); return -n('4')-n('5')}")
+    check('الربح على أساس الاستحقاق = 570', profit == 570, profit)
+    ok = ev(g, "()=>accJournal().every(l=>l.dr&&l.cr&&l.amt>=0)")
+    check('كل قيد في الدفتر له مدين ودائن ومبلغ غير سالب', ok)
+
+    # 2) قيم الأرصدة الفعلية
+    r = ev(g, "()=>[getDoctorBalance('d1'),getDoctorBalance('d2'),getSupplierBalance('s1'),getWorkerBalance('w1')]")
+    check('رصيد الطبيب د1 = 1100 (افتتاحي 100 + حالة 1000)', r[0] == 1100, r)
+    check('رصيد طبيب بلا حالات = 0', r[1] == 0, r)
+    check('رصيد المورد = 100', r[2] == 100, r)
+    check('رصيد العامل = -200 (أجر 300 − دفع 500)', r[3] == -200, r)
+    unk = ev(g, "()=>[getDoctorBalance('x'),getSupplierBalance('x'),getWorkerBalance('x')]")
+    check('حساب غير موجود يرجع 0 بلا أخطاء', unk == [0, 0, 0], unk)
+
+    # 3) أثر السداد والقيد المزدوج
+    r = ev(g, "()=>{const a=getDoctorBalance('d1'); appData.transactions.push({id:'p1',type:'doctor_payment',amount:300,date:'2026-12-02',partyId:'d1',vault:'main'}); const b=getDoctorBalance('d1'); appData.transactions.pop(); return [a,b]}")
+    check('السداد يخفض رصيد الطبيب بمقدار 300', abs((r[0] - r[1]) - 300) < 0.001, r)
+    r = ev(g, "()=>{const a=getSupplierBalance('s1'); appData.transactions.push({id:'p2',type:'supplier_payment',amount:40,date:'2026-12-02',partyId:'s1',vault:'main'}); const b=getSupplierBalance('s1'); appData.transactions.pop(); return [a,b]}")
+    check('دفع المورد يخفض مستحقه بمقدار 40', abs((r[0] - r[1]) - 40) < 0.001, r)
+    r = ev(g, "()=>{const a=getDoctorBalance('d1'); appData.transactions.push({id:'de1',type:'double_entry',amount:70,date:'2026-12-02',debitAcc:'doctor:d1',creditAcc:'vault:main'}); const b=getDoctorBalance('d1'); appData.transactions.pop(); return [a,b]}")
+    check('القيد المزدوج (الطبيب مدين) يزيد رصيده 70', abs((r[1] - r[0]) - 70) < 0.001, r)
+
+    # 4) الفهرس
+    same = ev(g, "()=>{const f=()=>[getDoctorBalance('d1'),getSupplierBalance('s1'),getWorkerBalance('w1')]; return JSON.stringify(f())===JSON.stringify(withBalanceIndex(f)())}")
+    check('الفهرس لا يغيّر النتائج', same)
+    check('الفهرس المؤقت يُمسح بعد الاستخدام', ev(g, "()=>{withBalanceIndex(()=>getDoctorBalance('d1'))(); return balIdx===null}"))
+
+    # 5) الرصيد الافتتاحي وسجل التغييرات
+    r = ev(g, """()=>{const before=getDoctorBalance('d1');
+       commitEntityEdit('doctor','d1','أحمد','','',250,'تصحيح');
+       const after=getDoctorBalance('d1'); const lg=appData.accountLog.filter(x=>x.entityId==='d1'); const e=lg[lg.length-1]||{};
+       return {before,after,act:e.action,ov:e.oldValue,nv:e.newValue,bb:e.balanceBefore,ba:e.balanceAfter,why:e.reason}}""")
+    check('تعديل الافتتاحي يغيّر الرصيد بالفرق (150)', r['after'] - r['before'] == 150, r)
+    check('سجل التعديل: القديم والجديد والسبب', (r['act'], r['ov'], r['nv'], r['why']) == ('opening_edit', 100, 250, 'تصحيح'), r)
+    check('السجل يحفظ الرصيد قبل وبعد', (r['bb'], r['ba']) == (1100, 1250), r)
+    r = ev(g, "()=>{const n=appData.accountLog.length; commitEntityEdit('doctor','d1','أحمد 2','','',250,''); return [n,appData.accountLog.length,getDoctorBalance('d1')]}")
+    check('تعديل الاسم فقط لا يسجّل حدث رصيد ولا يغيّر الرصيد', r[0] == r[1] and r[2] == 1250, r)
+    ev(g, "()=>{commitEntityEdit('doctor','d1','أحمد','','',100,'إرجاع'); return 1}")
+
+    # 6) الأرشفة والحذف
+    ev(g, "()=>{window.askConfirmation=(t,d,cb)=>cb()}")
+    j0 = ev(g, "()=>JSON.stringify(accJournal())"); b0 = ev(g, "()=>getDoctorBalance('d1')")
+    ev(g, "()=>confirmDeleteEntity('doctor','d1')")
+    r = ev(g, "()=>{const d=appData.doctors.find(x=>x.id==='d1'); return [!!d&&d.archived===true, appData.cases.length, getDoctorBalance('d1'), JSON.stringify(accJournal())]}")
+    check('حساب له حالات يُؤرشف ولا يُحذف', r[0] is True, r)
+    check('الأرشفة تُبقي الحالات والرصيد', r[1] == 1 and r[2] == b0, r)
+    check('الأرشفة لا تغيّر دفتر اليومية (التقارير)', r[3] == j0)
+    ev(g, "()=>restoreEntity('doctor','d1')")
+    check('الاسترجاع يُلغي الأرشفة', ev(g, "()=>!appData.doctors.find(x=>x.id==='d1').archived"))
+    ev(g, "()=>confirmDeleteEntity('doctor','d2')")
+    check('حساب فارغ تماماً يُحذف نهائياً', ev(g, "()=>!appData.doctors.some(x=>x.id==='d2')"))
+    acts = ev(g, "()=>appData.accountLog.map(x=>x.action)")
+    check('أحداث الأرشفة والاسترجاع والحذف تُسجَّل', all(a in acts for a in ['archive', 'restore', 'delete']), acts)
+
+    # 7) صياغة رسالة السند حسب إشارة الرصيد
+    m = ev(g, "()=>[voucherBalanceLine('worker_voucher',-200),voucherBalanceLine('worker_voucher',150),voucherBalanceLine('worker_voucher',0),voucherBalanceLine('supplier_voucher',-5)]")
+    check('العامل برصيد سالب: «رصيدكم بالسالب»', m[0].startswith('رصيدكم بالسالب'), m[0])
+    check('العامل برصيد موجب: «مستحقات لكم»', 'مستحقات لكم' in m[1], m[1])
+    check('رصيد صفر: «مسدَّد بالكامل»', 'مسدَّد بالكامل' in m[2], m[2])
+    check('المورد برصيد سالب: «رصيدكم بالسالب»', m[3].startswith('رصيدكم بالسالب'), m[3])
+
+    # 8) فحص سلامة البيانات
+    good = ev(g, "()=>labIntegrity(JSON.parse(JSON.stringify(appData)))")
+    check('بيانات سليمة: بلا أخطاء', len(good['err']) == 0, good)
+    bad = ev(g, """()=>{const d=JSON.parse(JSON.stringify(appData));
+        d.cases.push({id:'c1',receiptNo:9,doctorId:'d1',total:'abc'});
+        d.transactions.push({id:'tx',type:'double_entry',amount:5,date:'2026-12-01',debitAcc:'vault:main'});
+        d.transactions.push({id:'ty',type:'worker_wage',amount:5,partyId:'ghost',date:'2026-12-01'});
+        return labIntegrity(d)}""")
+    check('يكتشف معرّفاً مكرراً', any('مكرر' in e for e in bad['err']), bad)
+    check('يكتشف مبلغاً غير رقمي', any('غير رقمي' in e for e in bad['err']), bad)
+    check('يكتشف قيداً مزدوجاً ناقصاً', any('ناقص' in e for e in bad['err']), bad)
+    check('ينبّه إلى طرف غير موجود', any('غير موجود' in w for w in bad['warn']), bad)
+
+    # 9) نسخة احتياطية: تصدير ثم استيراد بنفس الأرصدة والدفتر
+    r = ev(g, """()=>{const bals=()=>[getDoctorBalance('d1'),getSupplierBalance('s1'),getWorkerBalance('w1'),JSON.stringify(accJournal())];
+        const a=bals(); const rt=sanitizeDeep(JSON.parse(JSON.stringify(appData)));
+        const keep=appData; appData=rt; const bb=bals(); const rep=labIntegrity(rt); appData=keep;
+        return {same:JSON.stringify(a)===JSON.stringify(bb), err:rep.err.length}}""")
+    check('تصدير ثم استيراد: الأرصدة والدفتر متطابقة', r['same'], r)
+    check('نسخة مستوردة سليمة تمر من الفحص', r['err'] == 0, r)
+
+    # 10) الصناديق
+    v = ev(g, "()=>{const s=getVaultStats('main'); return [s.totalIn,s.totalOut,s.balance]}")
+    check('الصندوق: الرصيد = الداخل − الخارج', abs(v[2] - (v[0] - v[1])) < 0.001, v)
+
+    # 11) سجل التدقيق: إضافة وتعديل وحذف
+    ev(g, "()=>{appData.auditLog=[]; auditBaseline()}")
+    ev(g, "()=>{appData.cases.push({id:'c2',receiptNo:2,doctorId:'d1',patientName:'س',prosthesisType:'زيركون',total:50,date:'2026-12-03'}); saveData()}")
+    ev(g, "()=>{appData.cases.find(c=>c.id==='c2').total=80; saveData()}")
+    ev(g, "()=>{appData.cases=appData.cases.filter(c=>c.id!=='c2'); saveData()}")
+    acts = ev(g, "()=>appData.auditLog.map(e=>e.a+' '+e.k)")
+    check('التدقيق يسجل إضافة وتعديل وحذف الحالة بالترتيب', acts == ['إضافة حالة', 'تعديل حالة', 'حذف حالة'], acts)
+    e = ev(g, "()=>appData.auditLog[1]")
+    check('التعديل يحفظ القيمة القديمة والجديدة', e['o'].get('total') == [50, 80], e)
+    check('السجل يحفظ الوقت والمستخدم ومعرّف السجل', e['at'].startswith('20') and bool(e['by']) and e['rid'] == 'c2', e)
+    d = ev(g, "()=>appData.auditLog[2].d")
+    check('الحذف يحفظ ملخص المحذوف (المبلغ والمريض والتاريخ)', d['v'] == 80 and d['p'] == 'س' and d['dt'] == '2026-12-03', d)
+    ev(g, "()=>{appData.auditLog=[]; appData.transactions.push({id:'t9',type:'expense',amount:10,date:'2026-12-04',vault:'main'}); saveData()}")
+    ev(g, "()=>{appData.transactions.find(t=>t.id==='t9').amount=25; saveData()}")
+    ev(g, "()=>{appData.transactions=appData.transactions.filter(t=>t.id!=='t9'); saveData()}")
+    acts = ev(g, "()=>appData.auditLog.map(e=>e.a+' '+e.k)")
+    check('التدقيق يسجل إضافة وتعديل وحذف الحركة المالية', acts == ['إضافة حركة مالية', 'تعديل حركة مالية', 'حذف حركة مالية'], acts)
+    ev(g, "()=>{appData.auditLog=[]; saveData(); saveData()}")
+    check('حفظ بلا تغيير لا يضيف سجلات', ev(g, "()=>appData.auditLog.length") == 0)
+    r = ev(g, """()=>{appData.auditLog=[]; appData=JSON.parse(JSON.stringify(appData)); auditBaseline('استيراد'); saveData();
+        return [appData.auditLog.length, appData.auditLog[0].a]}""")
+    check('استبدال البيانات (استيراد) يسجَّل حدثاً واحداً لا مئات', r == [1, 'استيراد'], r)
+
+    # 12) إقفال الفترة
+    ev(g, "()=>{window.__asked=0; window.askConfirmation=(t,d,cb)=>{window.__asked++}; appData.settings.closedThrough='2026-11-30'; appData.settings.pinEnabled=false}")
+    ev(g, "()=>confirmDeleteCase('c1')")
+    check('الإقفال يمنع حذف حالة قديمة (بدون PIN)', ev(g, "()=>appData.cases.some(c=>c.id==='c1') && window.__asked===0"))
+    ev(g, "()=>confirmDeleteFinance('t1')")   # بتاريخ 12-01 خارج الإقفال
+    check('حركة خارج الفترة المقفلة غير ممنوعة', ev(g, "()=>window.__asked===1"))
+    FIN = """(o)=>{const set=(id,v)=>{const el=document.getElementById(id); if(el) el.value=v};
+        set('fin-edit-id',o.edit||''); set('fin-type','expense'); set('fin-party-id',''); set('fin-vault','main'); set('fin-category','');
+        set('fin-amount',o.amount); set('fin-date',o.date); set('fin-note','t'); set('fin-voucher-no',''); set('fin-owner-source','');
+        const n=appData.transactions.length; handleSaveFinance({preventDefault(){}}); return appData.transactions.length-n}"""
+    check('إضافة حركة داخل فترة مقفلة تُمنع', g.evaluate(FIN, {'amount': 5, 'date': '2026-11-10'}) == 0)
+    check('إضافة حركة بعد الإقفال تنجح', g.evaluate(FIN, {'amount': 5, 'date': '2026-12-05'}) == 1)
+    g.evaluate(FIN, {'amount': 77, 'date': '2026-11-10', 'edit': 't1'})
+    t1 = ev(g, "()=>appData.transactions.find(t=>t.id==='t1')")
+    check('نقل حركة مفتوحة إلى فترة مقفلة (تعديل) يُمنع', t1['date'] == '2026-12-01' and t1['amount'] == 300, t1)
+
+    # الحالات: إضافة وتعديل عبر النماذج الفعلية
+    ADDC = """(date)=>{const set=(id,v)=>{const el=document.getElementById(id); if(el) el.value=v};
+        try{populateDoctorSelect(); populateCaseItemsSelect()}catch(_){}
+        set('case-doctor','d1'); set('case-patient','ص'); set('case-item-select','i1'); set('case-teeth-count','2'); set('case-unit-price','10');
+        set('case-date',date); set('case-note',''); appData.settings.openReceiptAfterSave=false;
+        const n=appData.cases.length; handleSaveCase({preventDefault(){}}); return appData.cases.length-n}"""
+    check('إضافة حالة بتاريخ مفتوح تنجح', g.evaluate(ADDC, '2026-12-06') == 1)
+    check('إضافة حالة داخل فترة مقفلة تُمنع', g.evaluate(ADDC, '2026-11-12') == 0)
+    UPD = """(amt)=>{const set=(id,v)=>{const el=document.getElementById(id); if(el) el.value=v};
+        set('edit-case-id','c1'); try{populateDoctorSelect()}catch(_){}
+        set('edit-case-doctor','d1'); set('edit-case-patient','م'); set('edit-case-item-select','i1'); set('edit-case-teeth-count','1'); set('edit-case-unit-price',String(amt));
+        set('edit-case-date','2026-11-05'); set('edit-case-note','');
+        handleUpdateCase({preventDefault(){}}); return appData.cases.find(c=>c.id==='c1').total}"""
+    check('تعديل حالة داخل فترة مقفلة يُمنع (المبلغ لا يتغير)', g.evaluate(UPD, 1) == 1000)
+    ev(g, "()=>{window.__keepClosed=appData.settings.closedThrough; delete appData.settings.closedThrough}")
+    check('نفس التعديل ينجح عند عدم وجود إقفال (النموذج سليم)', g.evaluate(UPD, 1) == 1)
+    ev(g, "()=>{appData.cases.find(c=>c.id==='c1').total=1000; appData.settings.closedThrough=window.__keepClosed; saveData()}")
+
+    # مع تفعيل PIN: التعديل ممكن بالصلاحية فقط ويُوسَم في السجل
+    ev(g, "()=>{appData.settings.pinEnabled=true; appData.settings.pinCode='1234'; appData.auditLog=[]; window.__asked=0}")
+    check('مع PIN: إضافة داخل فترة مقفلة تطلب الرمز ولا تُحفظ قبله', g.evaluate(FIN, {'amount': 9, 'date': '2026-11-11'}) == 0
+          and ev(g, "()=>!document.getElementById('auth-pin-modal').classList.contains('hidden')"))
+    ev(g, "()=>{document.getElementById('auth-pin-input').value='0000'; authPinSubmit()}")
+    check('رمز خاطئ لا ينفّذ العملية', ev(g, "()=>!appData.transactions.some(t=>t.date==='2026-11-11')"))
+    ev(g, "()=>{document.getElementById('auth-pin-input').value='1234'; authPinSubmit()}")
+    check('الرمز الصحيح ينفّذ العملية', ev(g, "()=>appData.transactions.some(t=>t.date==='2026-11-11' && t.amount===9)"))
+    e = ev(g, "()=>appData.auditLog.filter(x=>x.a==='إضافة').pop()")
+    check('العملية داخل فترة مقفلة تُوسَم في السجل (x=1)', e and e.get('x') == 1, e)
+    ev(g, "()=>confirmDeleteCase('c1')")
+    ev(g, "()=>{document.getElementById('auth-pin-input').value='1234'; authPinSubmit()}")
+    check('حذف حالة مقفلة بالرمز يصل لنافذة التأكيد', ev(g, "()=>window.__asked===1"))
+
+    # إقفال وفتح من الإعدادات يُسجَّلان، والتراجع بالتاريخ يحتاج صلاحية
+    ev(g, "()=>{delete appData.settings.closedThrough; appData.settings.pinEnabled=false; appData.auditLog=[]; document.getElementById('set-closed-date').value='2026-10-31'; applyClosure()}")
+    check('إقفال الفترة من الإعدادات', ev(g, "()=>appData.settings.closedThrough") == '2026-10-31')
+    ev(g, "()=>{appData.settings.pinEnabled=true; document.getElementById('set-closed-date').value='2026-09-30'; applyClosure()}")
+    check('تقديم تاريخ الإقفال للوراء يطلب الرمز ولا يتم قبله', ev(g, "()=>appData.settings.closedThrough") == '2026-10-31')
+    ev(g, "()=>{document.getElementById('auth-pin-input').value='1234'; authPinSubmit()}")
+    check('بعد الرمز يتغير تاريخ الإقفال', ev(g, "()=>appData.settings.closedThrough") == '2026-09-30')
+    ev(g, "()=>reopenClosure()")
+    ev(g, "()=>{document.getElementById('auth-pin-input').value='1234'; authPinSubmit()}")
+    check('فتح الإقفال بالرمز', ev(g, "()=>appData.settings.closedThrough") is None)
+    acts = ev(g, "()=>appData.auditLog.map(e=>e.a+' '+e.k)")
+    check('أحداث الإقفال والفتح في السجل', acts.count('إقفال فترة') == 2 and acts.count('فتح فترة') == 1, acts)
+
+    # عرض السجل في الواجهة
+    txt = ev(g, "()=>{auditFilter='all'; renderAuditLog(); return document.getElementById('audit-list').innerText}")
+    check('شاشة السجل تعرض الأحداث', 'إقفال' in txt and 'فتح' in txt, txt[:80])
+    ev(g, "()=>{appData.settings.pinEnabled=false}")
+
+    # 13) السجل يبقى بعد إعادة تحميل الصفحة
+    ev(g, "()=>{appData.auditLog=[{id:'au_keep',at:new Date().toISOString(),by:'x',a:'تعديل',k:'حالة',d:{}}]; saveData(); if(typeof persistNow==='function') persistNow()}")
+    g.wait_for_timeout(500); g.reload(); g.wait_for_timeout(2500)
+    kept = ev(g, "()=>(appData.auditLog||[]).some(e=>e.id==='au_keep')")
+    check('سجل التدقيق يُحفظ ويعود بعد إعادة التحميل', kept)
+
+    check('لا أخطاء في الصفحة', not errs, errs[:2])
+    b.close()
+finally:
+  srv.kill()
+
+print('\nالنتيجة:', ('نجحت كل الاختبارات' if not fails else 'فشل: ' + '، '.join(fails)) + (f' (تخطّي {len(skips)})' if skips else ''))
+sys.exit(1 if fails else 0)

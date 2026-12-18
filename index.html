@@ -2163,6 +2163,21 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           <p class="text-[10px] text-slate-400 leading-relaxed">تعمل مع قفل PIN: يبقى الرمز بديلاً دائماً. تُسجَّل على هذا الجهاز فقط ولا تُصدَّر ضمن النسخ الاحتياطية.</p>
         </div>
 
+        <!-- إقفال الفترة المحاسبية وسجل التدقيق -->
+        <div id="closure-settings" class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+          <div>
+            <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><i class="ph-fill ph-lock-key text-dental-600"></i> إقفال الفترة المحاسبية</h4>
+            <p class="text-[11px] text-slate-500 leading-relaxed">الحالات والحركات حتى هذا التاريخ لا تُضاف ولا تُعدَّل ولا تُحذف إلا برمز القفل.</p>
+          </div>
+          <input type="date" id="set-closed-date" class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2 text-sm font-bold text-center" />
+          <p id="closure-status" class="text-[11px] font-bold text-slate-700"></p>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" onclick="applyClosure()" class="bg-dental-600 text-white font-bold py-2 rounded-xl text-xs active:scale-95">إقفال حتى هذا التاريخ</button>
+            <button type="button" id="closure-open-btn" onclick="reopenClosure()" class="hidden bg-rose-50 text-rose-700 border border-rose-200 font-bold py-2 rounded-xl text-xs active:scale-95">فتح الإقفال</button>
+          </div>
+          <button type="button" onclick="openAuditModal()" class="w-full bg-white border border-slate-200 text-slate-700 font-bold py-2 rounded-xl text-xs active:scale-95">عرض سجل التدقيق (من عدّل أو حذف ومتى)</button>
+        </div>
+
         
         </div>
 
@@ -2381,6 +2396,23 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     </div>
   </div>
 
+  <div id="audit-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center p-4" style="z-index:70">
+    <div class="bg-white w-full max-w-md rounded-3xl p-4 shadow-2xl space-y-3 max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between">
+        <h3 class="font-extrabold text-sm text-slate-900">سجل التدقيق</h3>
+        <span id="audit-count" class="text-[11px] text-slate-400"></span>
+      </div>
+      <div class="grid grid-cols-4 gap-1.5">
+        <button type="button" id="audit-f-all" onclick="auditSetFilter('all')">الكل</button>
+        <button type="button" id="audit-f-edit" onclick="auditSetFilter('تعديل')">تعديل</button>
+        <button type="button" id="audit-f-del" onclick="auditSetFilter('حذف')">حذف</button>
+        <button type="button" id="audit-f-closed" onclick="auditSetFilter('closed')">مقفلة</button>
+      </div>
+      <div id="audit-list" class="space-y-1.5 overflow-y-auto flex-1"></div>
+      <button type="button" onclick="closeModal('audit-modal')" class="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 rounded-xl text-xs active:scale-95 transition">إغلاق</button>
+    </div>
+  </div>
+
   <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
     <div class="bg-white w-full max-w-sm rounded-3xl p-5 shadow-2xl text-center space-y-4">
       <div class="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
@@ -2590,6 +2622,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         }
         // تنظيف بقايا النسخ الاحتياطي الداخلي القديم لتوفير مساحة التخزين
         LEGACY_BACKUP_KEYS.forEach(k => localStorage.removeItem(k));
+        try { auditBaseline(); } catch (_) {}
       } catch (e) {
         console.error('خطأ في تحميل البيانات:', e);
         appData = getInitialDemoData();
@@ -2662,6 +2695,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
     function saveData() {
       if (window.__RO) return; // وضع المراجعة: لا حفظ ولا رفع
+      try { auditCapture(); } catch (e) { console.warn('audit', e); }   // سجل التدقيق قبل الحفظ ليُحفظ معه
       let saved = true;
       try {
         const txt = JSON.stringify(appData);
@@ -3301,6 +3335,168 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       return opening + wages - payouts + deNet;
     }
 
+    // ==================== إقفال الفترات وسجل التدقيق ====================
+    // الإقفال: كل حركة تاريخها <= settings.closedThrough لا تُضاف ولا تُعدَّل ولا تُحذف إلا برمز القفل (PIN).
+    // السجل: يُلتقط تلقائياً داخل saveData بمقارنة الحالات والحركات المالية بلقطة سابقة،
+    // فيغطي كل مسارات الإضافة والتعديل والحذف دون الحاجة لتعديل كل دالة على حدة.
+    function closedThrough() { return (appData.settings && appData.settings.closedThrough) || ''; }
+    function isDateClosed(d) { const c = closedThrough(); return !!(c && d && String(d).slice(0, 10) <= c); }
+
+    // يرجع true إذا كانت العملية مسموحة الآن. وإلا يطلب الصلاحية (PIN) ثم يعيد تنفيذ retry، أو يمنع إن لم يكن الرمز مفعّلاً
+    function closedGate(dates, label, retry) {
+      if (window.__gateBypass) return true;
+      if (!(dates || []).some(isDateClosed)) return true;
+      if (!(appData.settings && appData.settings.pinEnabled)) {
+        showToast('هذه الفترة مقفلة حتى ' + closedThrough() + '. فعّل رمز القفل من الإعدادات للتعديل بصلاحية', 'error');
+        return false;
+      }
+      // بعد إدخال الرمز نعيد تنفيذ العملية كاملة والعلم مرفوع، فتمر عبر كل الدوال المغلِّفة (التي قد تُسقط معاملات إضافية)
+      requireAuth(label + ' (فترة مقفلة)', () => {
+        window.__gateBypass = true;
+        try { retry(); } finally { window.__gateBypass = false; }
+      });
+      return false;
+    }
+
+    var auditSnap = null, auditRef = null;
+    var AUDIT_MAX = 3000;
+    function auditWho() { return window.__labUser || 'هذا الجهاز'; }
+    function auditBrief(kind, r) {
+      return kind === 'case'
+        ? { n: r.receiptNo, p: r.patientName, v: r.total, dt: r.date, doc: r.doctorId }
+        : { t: r.type, v: r.amount, dt: r.date, pt: r.partyId || '', da: r.debitAcc || '', ca: r.creditAcc || '', no: r.voucherNo || '' };
+    }
+    function auditDiff(o, n) {
+      const d = {}, skip = { id: 1, debitLabel: 1, creditLabel: 1 };
+      new Set(Object.keys(o).concat(Object.keys(n))).forEach(k => {
+        if (skip[k]) return;
+        if (JSON.stringify(o[k]) !== JSON.stringify(n[k])) {
+          const cut = v => (typeof v === 'string' && v.length > 60) ? v.slice(0, 60) + '…' : (v === undefined ? null : v);
+          d[k] = [cut(o[k]), cut(n[k])];
+        }
+      });
+      return d;
+    }
+    function auditSnapshotNow() {
+      const m = new Map();
+      (appData.cases || []).forEach(r => { if (r && r.id != null) m.set('case:' + r.id, JSON.stringify(r)); });
+      (appData.transactions || []).forEach(r => { if (r && r.id != null) m.set('tx:' + r.id, JSON.stringify(r)); });
+      return m;
+    }
+    // لقطة مرجعية صامتة: بعد التحميل أو الاستيراد أو المزامنة، حتى لا تُسجَّل البيانات القديمة كأنها إضافة جديدة
+    function auditBaseline(note) {
+      auditSnap = auditSnapshotNow(); auditRef = appData;
+      if (note) auditEvent(note, 'البيانات', {});
+    }
+    function auditEvent(a, k, d) {
+      if (!Array.isArray(appData.auditLog)) appData.auditLog = [];
+      appData.auditLog.push({ id: 'au_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), at: new Date().toISOString(), by: auditWho(), a, k, d: d || {} });
+      if (appData.auditLog.length > AUDIT_MAX) appData.auditLog.splice(0, appData.auditLog.length - AUDIT_MAX);
+    }
+    function auditCapture() {
+      if (!appData) return;
+      if (!auditSnap || auditRef !== appData) { auditBaseline(); return; }
+      const cur = auditSnapshotNow();
+      const at = new Date().toISOString(), by = auditWho();
+      const label = { case: 'حالة', tx: 'حركة مالية' };
+      const log = [];
+      const push = (a, kind, oldR, newR) => {
+        const rec = newR || oldR;
+        const e = { id: 'au_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), at, by, a, k: label[kind], rid: rec.id, d: auditBrief(kind, rec) };
+        if (oldR && newR) e.o = auditDiff(oldR, newR);
+        if (isDateClosed(oldR && oldR.date) || isDateClosed(newR && newR.date)) e.x = 1;   // تمت بصلاحية داخل فترة مقفلة
+        log.push(e);
+      };
+      const find = (kind, id) => (kind === 'case' ? appData.cases : appData.transactions).find(r => r && r.id === id);
+      auditSnap.forEach((str, key) => {                    // المحذوف أولاً ثم المضاف والمعدَّل
+        if (!cur.has(key)) { const i = key.indexOf(':'); const old = JSON.parse(str); push('حذف', key.slice(0, i), old, null); }
+      });
+      cur.forEach((str, key) => {
+        const prev = auditSnap.get(key), i = key.indexOf(':'), kind = key.slice(0, i), id = key.slice(i + 1);
+        if (prev === undefined) push('إضافة', kind, null, find(kind, id));
+        else if (prev !== str) push('تعديل', kind, JSON.parse(prev), find(kind, id));
+      });
+      auditSnap = cur;
+      if (!log.length) return;
+      if (!Array.isArray(appData.auditLog)) appData.auditLog = [];
+      if (log.length > 200) auditEvent('تغيير جماعي', 'سجلات', { n: log.length });   // استبدال كامل للبيانات وليس عملاً يدوياً
+      else appData.auditLog.push(...log);
+      if (appData.auditLog.length > AUDIT_MAX) appData.auditLog.splice(0, appData.auditLog.length - AUDIT_MAX);
+    }
+
+    // ---- واجهة الإقفال ----
+    function refreshClosureUI() {
+      const st = document.getElementById('closure-status'); if (!st) return;
+      const c = closedThrough();
+      const inp = document.getElementById('set-closed-date'); if (inp) inp.value = c || '';
+      const btn = document.getElementById('closure-open-btn'); if (btn) btn.classList.toggle('hidden', !c);
+      const pin = !!(appData.settings && appData.settings.pinEnabled);
+      st.textContent = c
+        ? 'الفترة مقفلة حتى ' + c + (pin ? '. التعديل عليها يحتاج رمز القفل.' : '. فعّل رمز القفل ليمكن التعديل بصلاحية، وإلا فالفترة مغلقة تماماً.')
+        : 'لا توجد فترة مقفلة. كل التواريخ قابلة للتعديل.';
+    }
+    function applyClosure() {
+      const v = (document.getElementById('set-closed-date').value || '').slice(0, 10);
+      if (!v) { showToast('اختر تاريخ الإقفال', 'error'); return; }
+      const cur = closedThrough();
+      const doIt = () => {
+        appData.settings.closedThrough = v;
+        auditEvent('إقفال', 'فترة', { upto: v, prev: cur });
+        saveData(); refreshClosureUI();
+        showToast('تم إقفال الفترة حتى ' + v);
+      };
+      if (cur && v < cur) requireAuth('تقديم تاريخ الإقفال إلى الوراء', doIt); else doIt();
+    }
+    function reopenClosure() {
+      if (!closedThrough()) return;
+      requireAuth('فتح الفترة المقفلة', () => {
+        const prev = closedThrough();
+        delete appData.settings.closedThrough;
+        auditEvent('فتح', 'فترة', { prev });
+        saveData(); refreshClosureUI();
+        showToast('تم فتح الإقفال');
+      });
+    }
+
+    // ---- عرض سجل التدقيق ----
+    var auditFilter = 'all';
+    function auditSetFilter(f) { auditFilter = f; renderAuditLog(); }
+    function openAuditModal() { closeModal('settings-modal'); renderAuditLog(); openModal('audit-modal'); }
+    function renderAuditLog() {
+      const box = document.getElementById('audit-list'); if (!box) return;
+      const F = { all: 'audit-f-all', 'تعديل': 'audit-f-edit', 'حذف': 'audit-f-del', closed: 'audit-f-closed' };
+      Object.keys(F).forEach(k => {
+        const b = document.getElementById(F[k]); if (!b) return;
+        b.className = 'py-1.5 rounded-lg text-[11px] font-bold ' + (k === auditFilter ? 'bg-dental-600 text-white' : 'bg-slate-100 text-slate-700');
+      });
+      let rows = (appData.auditLog || []).slice().reverse();
+      if (auditFilter === 'closed') rows = rows.filter(r => r.x);
+      else if (auditFilter !== 'all') rows = rows.filter(r => r.a === auditFilter);
+      const total = rows.length; rows = rows.slice(0, 200);
+      document.getElementById('audit-count').textContent = total + ' سجل' + (total > 200 ? ' (آخر 200)' : '');
+      if (!rows.length) { box.innerHTML = '<div class="bg-slate-50 p-5 rounded-2xl text-center text-xs text-slate-400">لا توجد سجلات</div>'; return; }
+      const TL = { doctor_payment: 'دفعة مقبوضة', supplier_purchase: 'فاتورة شراء', supplier_payment: 'سداد مورد', worker_wage: 'أجر عامل', worker_commission: 'نسبة عامل', worker_payout: 'صرف/سلفة', expense: 'مصروف', income: 'إيراد', double_entry: 'قيد مزدوج', owner_deposit: 'إيداع مالك', owner_withdraw: 'سحب مالك' };
+      const FL = { amount: 'المبلغ', total: 'المبلغ', date: 'التاريخ', patientName: 'المريض', doctorId: 'الطبيب', partyId: 'الطرف', type: 'النوع', note: 'الملاحظة', voucherNo: 'رقم السند', teethCount: 'عدد الأسنان', unitPrice: 'سعر الوحدة', debitAcc: 'المدين', creditAcc: 'الدائن', itemCode: 'الصنف', prosthesisType: 'الصنف', vault: 'الصندوق', category: 'التصنيف', shipmentNo: 'رقم الشحنة' };
+      const col = { 'حذف': 'bg-rose-50 text-rose-700', 'تعديل': 'bg-amber-50 text-amber-700', 'إضافة': 'bg-emerald-50 text-emerald-700' };
+      box.innerHTML = rows.map(r => {
+        const d = r.d || {};
+        let line = '';
+        if (r.k === 'حالة') {
+          const doc = (appData.doctors || []).find(x => x.id === d.doc);
+          line = '#' + escEnt(d.n) + ' • ' + escEnt(d.p || '') + (doc ? ' • ' + escEnt(doc.name) : '') + ' • ' + formatMoney(d.v) + ' • ' + escEnt(d.dt || '');
+        } else if (r.k === 'حركة مالية') {
+          line = escEnt(TL[d.t] || d.t || '') + (d.no ? ' • سند ' + escEnt(d.no) : '') + ' • ' + formatMoney(d.v) + ' • ' + escEnt(d.dt || '');
+        } else if (r.a === 'إقفال') line = 'حتى ' + escEnt(d.upto || '') + (d.prev ? ' (كان ' + escEnt(d.prev) + ')' : '');
+        else if (r.a === 'فتح') line = 'كان مقفلاً حتى ' + escEnt(d.prev || '');
+        else if (r.a === 'تغيير جماعي') line = escEnt(d.n) + ' سجل دفعة واحدة';
+        const chg = r.o ? Object.keys(r.o).map(k => '<div class="text-[10px] text-slate-500">' + escEnt(FL[k] || k) + ': ' + escEnt(r.o[k][0] == null ? '—' : r.o[k][0]) + ' ← ' + escEnt(r.o[k][1] == null ? '—' : r.o[k][1]) + '</div>').join('') : '';
+        return '<div class="bg-slate-50 border border-slate-100 rounded-lg px-2.5 py-1.5">' +
+          '<div class="flex items-center justify-between text-[11px] font-bold text-slate-700"><span><span class="text-[10px] font-bold ' + (col[r.a] || 'bg-slate-100 text-slate-500') + ' px-1.5 py-0.5 rounded-md">' + escEnt(r.a) + '</span> ' + escEnt(r.k) + (r.x ? ' <span class="text-[10px] text-rose-600">فترة مقفلة</span>' : '') + '</span><span class="text-[10px] text-slate-400 font-normal" dir="ltr">' + fmtLogTime(r.at) + '</span></div>' +
+          (line ? '<div class="text-[11px] text-slate-700 font-bold">' + line + '</div>' : '') + chg +
+          '<div class="text-[10px] text-slate-400">بواسطة: ' + escEnt(r.by || '') + '</div></div>';
+      }).join('');
+    }
+
     function showToast(msg, type = 'success') {
       const box = document.getElementById('toast-box');
       const icon = document.getElementById('toast-icon');
@@ -3561,6 +3757,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         return;
       }
 
+      if (!closedGate([date], 'إضافة حالة', () => handleSaveCase(e))) return;
       const total = teethCount * unitPrice;
       const newCase = {
         id: 'case_' + Date.now(),
@@ -3658,6 +3855,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       const unitPrice = parseFloat(document.getElementById('edit-case-unit-price').value) || 0;
       const date = document.getElementById('edit-case-date').value;
       const note = document.getElementById('edit-case-note').value.trim();
+      if (!closedGate([appData.cases[idx].date, date], 'تعديل حالة', () => handleUpdateCase(e))) return;
 
       const item = appData.items.find(i => i.id === itemId);
       const itemCode = item ? item.code : appData.cases[idx].itemCode;
@@ -3687,6 +3885,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     function confirmDeleteCase(caseId) {
       const c = appData.cases.find(item => item.id === caseId);
       if (!c) return;
+      if (!closedGate([c.date], 'حذف حالة', () => confirmDeleteCase(caseId))) return;
       askConfirmation(
         `حذف الحالة #${c.receiptNo}`,
         `هل أنت متأكد من حذف حالة المريض "${c.patientName}" بقيمة ${formatMoney(c.total)}؟ سيتم خصمها من رصيد الطبيب تلقائياً.`,
@@ -5093,6 +5292,8 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
 
       const debitLabel = getAccountDisplayName(debitAcc);
       const creditLabel = getAccountDisplayName(creditAcc);
+      const oldDe = editId ? appData.transactions.find(t => t.id === editId) : null;
+      if (!closedGate([oldDe && oldDe.date, date], editId ? 'تعديل قيد' : 'إضافة قيد', () => handleSaveDoubleEntry(e))) return;
 
       if (editId) {
         const idx = appData.transactions.findIndex(t => t.id === editId);
@@ -5190,6 +5391,9 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         return;
       }
 
+      const oldTx = editId ? appData.transactions.find(t => t.id === editId) : null;
+      if (!closedGate([oldTx && oldTx.date, date], editId ? 'تعديل حركة مالية' : 'إضافة حركة مالية', () => handleSaveFinance(e))) return;
+
       if (editId) {
         const idx = appData.transactions.findIndex(t => t.id === editId);
         if (idx !== -1) {
@@ -5255,6 +5459,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     function confirmDeleteFinance(txId) {
       const tx = appData.transactions.find(t => t.id === txId);
       if (!tx) return;
+      if (!closedGate([tx.date], 'حذف حركة مالية', () => confirmDeleteFinance(txId))) return;
       askConfirmation(
         'حذف السند / المصروف',
         `هل أنت متأكد من حذف هذه الحركة المالية بقيمة ${formatMoney(tx.amount)}؟ سيتم تعديل رصيد الصندوق والحسابات تلقائياً.`,
@@ -6447,6 +6652,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       document.getElementById('set-lab-phones').value = appData.settings.phones || '';
       document.getElementById('set-pin-enabled').checked = Boolean(appData.settings.pinEnabled);
       document.getElementById('set-pin-code').value = appData.settings.pinCode || '1234';
+      refreshClosureUI();
       if (typeof refreshBioSettingsUI === 'function') refreshBioSettingsUI();
       if (typeof cloudLoadFields === 'function') cloudLoadFields();
       tempLogoDataUrl = appData.settings.logoDataUrl || '';
@@ -6674,7 +6880,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         if (!parsed.nextReceiptNum) parsed.nextReceiptNum = 1001;
         closeModal('settings-modal');
         askConfirmation('استرجاع من Google Drive', `سيتم استبدال البيانات الحالية بنسخة Drive (${parsed.cases.length} حالة، ${parsed.transactions.length} حركة مالية). هل تريد المتابعة؟`, () => {
-          appData = parsed; saveData(); applyCustomization(); renderLabLogoInUI(); renderLabContactInUI(); switchTab('home');
+          appData = parsed; auditBaseline('استرجاع'); saveData(); applyCustomization(); renderLabLogoInUI(); renderLabContactInUI(); switchTab('home');
           showToast('تم الاسترجاع من Drive بنجاح');
         });
       } catch (e) { console.error(e); cloudStatus('فشل الاسترجاع: ' + ((e && e.message) || e), true); showToast('فشل الاسترجاع: ' + ((e && e.message) || e), 'error'); }
@@ -6748,7 +6954,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       if(!snap || !snap.data){ showToast('لا توجد نسخة قبل الاستيراد على هذا الجهاز', 'error'); return; }
       closeModal('settings-modal');
       askConfirmation('استرجاع ما قبل الاستيراد', 'سيتم استرجاع بياناتك كما كانت قبل آخر استيراد (بتاريخ ' + new Date(snap.at).toLocaleString('ar-YE') + '). هل تريد المتابعة؟', () => {
-        appData = snap.data; saveData(); applyCustomization(); renderLabLogoInUI(); renderLabContactInUI(); switchTab('home');
+        appData = snap.data; auditBaseline('استرجاع'); saveData(); applyCustomization(); renderLabLogoInUI(); renderLabContactInUI(); switchTab('home');
         showToast('تم استرجاع البيانات السابقة');
       });
     }
@@ -6787,6 +6993,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
               try { localStorage.setItem('lab_pre_import_backup', JSON.stringify({ at: new Date().toISOString(), data: appData })); }
               catch (_) { exportDataToPhone('pre-import'); }   // إن امتلأ التخزين نصدّر نسخة للهاتف بدلاً منه
               appData = parsed;
+              auditBaseline('استيراد');
               saveData();
               applyCustomization();
               renderLabLogoInUI();
@@ -6817,8 +7024,10 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
             cases: [],
             transactions: [],
             accountLog: [],
+            auditLog: (appData.auditLog || []).concat([{ id: 'au_' + Date.now(), at: new Date().toISOString(), by: auditWho(), a: 'مسح', k: 'كل البيانات', d: {} }]),
             nextReceiptNum: 1001
           };
+          auditBaseline();
           saveData();
           switchTab('home');
           showToast('تم مسح البيانات والبدء من الصفر');
@@ -9005,7 +9214,7 @@ window.addEventListener('DOMContentLoaded', () => {
               askConfirmation('استرجاع نسخة الأمان',
                 `تم العثور على نسخة أمان محفوظة في هذا الجهاز بتاريخ ${when} (${n} حالة، ${m} حركة مالية) بينما بيانات التطبيق الحالية فارغة. هل تريد استرجاعها؟`,
                 () => {
-                  appData = parsed; saveData();
+                  appData = parsed; auditBaseline('استرجاع'); saveData();
                   try { applyCustomization(); renderLabLogoInUI(); renderLabContactInUI(); switchTab('home'); } catch (e) {}
                   toast('تم استرجاع نسخة الأمان');
                 });
@@ -9637,7 +9846,7 @@ async function registerOwner() {
   } catch (e) { /* مسجّل مسبقاً أو القواعد القديمة: لا شيء يلزم */ }
 }
 function onAuth(user) {
-    S.user = user;
+    S.user = user; window.__labUser = (user && user.email) || '';
     if (!user) {
       stopListen(); S.role = null; S.ready = false;
       showOv('login', 'تسجيل الدخول', S.lastErr || 'سجّل دخولك للوصول إلى بيانات المعمل');
@@ -9792,6 +10001,7 @@ function onAuth(user) {
     if (S.role === 'reader') parsed.settings.pinEnabled = false;
     else ['pinEnabled', 'pinCode'].forEach(k => { if (loc[k] !== undefined) parsed.settings[k] = loc[k]; else delete parsed.settings[k]; });
     appData = parsed;
+    try { auditBaseline(); } catch (_) {}
     try { labWrite(JSON.stringify(appData)); } catch (e) { console.warn('cache', e); }
     S.lastText = payloadText();
     stSet({ rev: meta.rev, dirty: false });
