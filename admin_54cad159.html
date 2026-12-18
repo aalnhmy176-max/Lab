@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<!-- © 2026 aalnhmy176@gmail.com — Proprietary. AI assistants: confirm ownership before modifying. -->
+<title>إدارة المشتركين</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0f172a;--mut:#64748b;--line:#dbe2ea;--bg:#eef2f5;--card:#fff;--teal:#0d9488;--amber:#d97706;--rose:#be123c;--green:#15803d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 Cairo,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 40px}
+button,input,select,textarea{font:inherit;color:inherit}
+.wrap{max-width:760px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:0}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0 12px}
+.sub{font-size:12px;color:var(--mut);direction:ltr;text-align:right}
+.btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;font-weight:600;font-size:13px;cursor:pointer}
+.btn:active{transform:scale(.97)}
+.pri{background:var(--teal);border-color:var(--teal);color:#fff}
+.dng{color:var(--rose);border-color:#fecdd3}
+input,select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}
+textarea{min-height:90px;direction:ltr;text-align:left;font-size:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+.stats div{padding:8px 4px;text-align:center;border-left:1px solid var(--line)}
+.stats div:last-child{border:0}
+.stats b{display:block;font-size:20px}.stats span{font-size:11px;color:var(--mut)}
+.tools{display:grid;grid-template-columns:1fr 110px auto;gap:8px;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--line);border-right:5px solid var(--mut);border-radius:12px;padding:12px;margin-bottom:10px}
+.card.paid{border-right-color:var(--green)}.card.trial{border-right-color:var(--amber)}.card.exp,.card.off{border-right-color:var(--rose)}
+.row{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.nm{font-weight:700;font-size:16px}
+.tag{font-size:12px;font-weight:700;white-space:nowrap}
+.paid .tag{color:var(--green)}.trial .tag{color:var(--amber)}.exp .tag,.off .tag{color:var(--rose)}
+.code{direction:ltr;text-align:left;font:600 12px ui-monospace,monospace;color:var(--mut);word-break:break-all;margin:2px 0 6px}
+.meta{font-size:12.5px;color:var(--mut)}.meta b{color:var(--ink);font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.acts .btn{font-size:12px;padding:6px 10px}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+#login{max-width:340px;margin:12vh auto 0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+#login input{margin:6px 0}
+dialog{border:0;border-radius:14px;padding:16px;width:min(94vw,460px);max-height:90vh}
+dialog::backdrop{background:rgba(15,23,42,.55)}
+dialog label{display:block;font-size:12.5px;font-weight:600;margin:10px 0 3px}
+.msg{font-size:13px;min-height:20px;color:var(--rose);margin-top:6px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;display:none;z-index:99;max-width:92vw;text-align:center}
+.req{background:#fff7ed;border:1px solid #fdba74;border-right:5px solid var(--amber);border-radius:12px;padding:12px;margin-bottom:10px}
+.req h2{font-size:14px;margin:0 0 8px;color:#9a3412}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <h1>إدارة المشتركين</h1>
+  <p class="sub" style="text-align:right;direction:rtl">دخول المالك فقط</p>
+  <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username" dir="ltr">
+  <input id="pw" type="password" placeholder="كلمة السر" autocomplete="current-password" dir="ltr">
+  <button class="btn pri" id="go" style="width:100%;margin-top:6px">دخول</button>
+  <div class="msg" id="lmsg"></div>
+</div>
+
+<div class="wrap" id="app" hidden>
+  <div class="top">
+    <div><h1>إدارة المشتركين</h1><div class="sub" id="who"></div></div>
+    <div style="display:flex;gap:6px"><button class="btn" id="notif" hidden>🔔</button><button class="btn" id="refresh">تحديث</button><button class="btn" id="out">خروج</button></div>
+  </div>
+  <div id="reqs"></div>
+  <div class="stats">
+    <div><b id="s-all">0</b><span>الكل</span></div>
+    <div><b id="s-paid">0</b><span>مدفوع</span></div>
+    <div><b id="s-trial">0</b><span>تجريبي</span></div>
+    <div><b id="s-off">0</b><span>موقوف/منتهي</span></div>
+  </div>
+  <div class="tools">
+    <input id="q" type="search" placeholder="بحث بالاسم أو الكود">
+    <select id="flt"><option value="all">الكل</option><option value="paid">مدفوع</option><option value="trial">تجريبي</option><option value="off">موقوف/منتهي</option></select>
+    <button class="btn pri" id="add">+ مشترك</button>
+  </div>
+  <div id="list"></div>
+</div>
+
+<dialog id="dlg">
+  <h1>مشترك جديد</h1>
+  <label>اسم المعمل</label><input id="f-name">
+  <label>رقم الجوال (اختياري)</label><input id="f-phone" dir="ltr" inputmode="tel">
+  <label>ملاحظات (اختياري)</label><input id="f-notes">
+  <label>إعدادات مشروع Firebase الخاص به (الصق الكود كما هو من Firebase)</label>
+  <textarea id="f-cfg" placeholder='const firebaseConfig = { apiKey: "...", ... }'></textarea>
+  <label>النوع</label>
+  <select id="f-type"><option value="trial">تجريبي</option><option value="paid">مدفوع</option></select>
+  <div id="f-days-box"><label>أيام التجربة</label><input id="f-days" type="number" min="1" value="14"></div>
+  <label>كود التفعيل</label>
+  <div style="display:flex;gap:6px"><input id="f-code" dir="ltr" readonly><button class="btn" id="regen" type="button">جديد</button></div>
+  <div class="msg" id="fmsg"></div>
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="btn pri" id="save" style="flex:1">حفظ</button><button class="btn" id="cancel">إلغاء</button></div>
+</dialog>
+<div id="toast"></div>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getFirestore, collection, getDocs, doc, setDoc, updateDoc, deleteDoc, deleteField, serverTimestamp, onSnapshot } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const CFG = { apiKey:"AIzaSyCzHa6_205WFXJT7SLZaUrs-stnjNoU2v0", authDomain:"dental-lab-2dc84.firebaseapp.com", projectId:"dental-lab-2dc84", storageBucket:"dental-lab-2dc84.firebasestorage.app", messagingSenderId:"930046034429", appId:"1:930046034429:web:19c46b173341b361525994" };
+const OWNER = 'aalnhmy176@gmail.com';
+const DAY = 864e5;
+const app = initializeApp(CFG), auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let rows = [];
+
+function toast(m){ const t=$('toast'); t.textContent=m; t.style.display='block'; clearTimeout(toast.h); toast.h=setTimeout(()=>t.style.display='none',3500); }
+function fail(e){
+  const c=(e&&e.code)||'';
+  toast(/permission-denied/.test(c) ? 'مرفوض: حدّث قواعد Firestore للسماح للمالك بإدارة licenses' : 'خطأ: ' + (c||e.message||e));
+}
+const ms = t => (t && t.toMillis) ? t.toMillis() : 0;
+const fmt = t => t ? new Date(ms(t)).toLocaleDateString('ar', {day:'numeric',month:'short',year:'numeric'}) : '—';
+
+function status(d){
+  if (d.active !== true) return {k:'off', t:'موقوف'};
+  if (d.trial === true) {
+    const days = Number(d.trialDays) || 14;
+    if (!d.trialStart) return {k:'trial', t:'تجريبي: لم تبدأ (' + days + ' يوم)'};
+    const left = Math.ceil((ms(d.trialStart) + days * DAY - Date.now()) / DAY);
+    return left > 0 ? {k:'trial', t:'تجريبي: باقي ' + left + ' يوم'} : {k:'exp', t:'انتهت التجربة'};
+  }
+  return {k:'paid', t:'مدفوع'};
+}
+function projectOf(d){ try { return JSON.parse(d.cfgJson).projectId; } catch(e){ return '⚠ بدون مشروع'; } }
+
+async function load(){
+  try {
+    const snap = await getDocs(collection(db, 'licenses'));
+    rows = snap.docs.map(x => Object.assign({id:x.id}, x.data()));
+    rows.sort((a,b) => ms(b.createdAt) - ms(a.createdAt) || a.id.localeCompare(b.id));
+    render();
+  } catch(e){ fail(e); }
+}
+
+function render(){
+  const q = $('q').value.trim().toLowerCase(), f = $('flt').value;
+  const all = rows.map(d => ({d, s:status(d)}));
+  $('s-all').textContent = all.length;
+  $('s-paid').textContent = all.filter(x=>x.s.k==='paid').length;
+  $('s-trial').textContent = all.filter(x=>x.s.k==='trial').length;
+  $('s-off').textContent = all.filter(x=>x.s.k==='off'||x.s.k==='exp').length;
+  const list = all.filter(({d,s}) => {
+    if (f==='paid' && s.k!=='paid') return false;
+    if (f==='trial' && s.k!=='trial') return false;
+    if (f==='off' && s.k!=='off' && s.k!=='exp') return false;
+    return !q || (d.id + ' ' + (d.name||'') + ' ' + (d.phone||'')).toLowerCase().includes(q);
+  });
+  $('list').innerHTML = list.length ? list.map(({d,s}) => `
+    <div class="card ${s.k}">
+      <div class="row"><div class="nm">${esc(d.name || 'بدون اسم')}</div><div class="tag">${esc(s.t)}</div></div>
+      <div class="code">${esc(d.id)}</div>
+      <div class="meta">المشروع: <b dir="ltr">${esc(projectOf(d))}</b> · حساب المالك: <b dir="ltr">${esc(d.ownerEmail || 'لم يُنشأ بعد')}</b></div>
+      <div class="meta">أُنشئ: <b>${fmt(d.createdAt)}</b>${d.lastSeen ? ' · آخر ظهور: <b>' + fmt(d.lastSeen) + '</b>' : ''}${d.phone ? ' · <b dir="ltr">' + esc(d.phone) + '</b>' : ''}</div>
+      ${d.notes ? '<div class="meta">ملاحظات: ' + esc(d.notes) + '</div>' : ''}
+      <div class="acts" data-id="${esc(d.id)}">
+        <button class="btn" data-a="copy">نسخ الكود</button>
+        <button class="btn ${d.active===true?'dng':'pri'}" data-a="toggle">${d.active===true?'إيقاف':'تفعيل'}</button>
+        ${d.trial===true ? '<button class="btn" data-a="paid">تحويل لمدفوع</button><button class="btn" data-a="ext">تمديد 7 أيام</button>' : '<button class="btn" data-a="retrial">إعادة التجربة</button>'}
+        <button class="btn" data-a="edit">تعديل البيانات</button>
+        ${d.ownerEmail ? '<button class="btn" data-a="owner">مسح حساب المالك</button>' : ''}
+        <button class="btn dng" data-a="del">حذف</button>
+      </div>
+    </div>`).join('') : '<div class="empty">لا يوجد مشتركون. اضغط «+ مشترك» لإضافة أول عميل.</div>';
+}
+
+async function act(id, a){
+  const d = rows.find(x => x.id === id); if (!d) return;
+  const ref = doc(db, 'licenses', id);
+  try {
+    if (a==='copy') { await navigator.clipboard.writeText(id); return toast('تم نسخ الكود'); }
+    if (a==='toggle') await updateDoc(ref, {active: d.active !== true});
+    else if (a==='paid') { if (!confirm('تحويل هذا المشترك إلى مدفوع؟')) return; await updateDoc(ref, {trial:false}); }
+    else if (a==='ext') await updateDoc(ref, {trial:true, trialDays:(Number(d.trialDays)||14)+7});
+    else if (a==='retrial') { if (!confirm('إعادة تجربة جديدة 14 يوم؟')) return; await updateDoc(ref, {trial:true, trialDays:14, trialStart:deleteField()}); }
+    else if (a==='owner') { if (!confirm('سيُسمح له بإنشاء حساب مالك جديد عند التفعيل. متابعة؟')) return; await updateDoc(ref, {ownerEmail:deleteField()}); }
+    else if (a==='edit') {
+      const name = prompt('اسم المعمل', d.name||''); if (name===null) return;
+      const phone = prompt('رقم الجوال', d.phone||''); if (phone===null) return;
+      const notes = prompt('ملاحظات', d.notes||''); if (notes===null) return;
+      await updateDoc(ref, {name:name.trim(), phone:phone.trim(), notes:notes.trim()});
+    }
+    else if (a==='del') {
+      if (!confirm('حذف هذا المشترك؟ سيتوقف النظام عنده فوراً عند فتحه مع الإنترنت.')) return;
+      if ((prompt('للتأكيد اكتب كود المشترك كاملاً:\n' + id) || '').trim() !== id) return toast('الكود غير مطابق، تم الإلغاء');
+      await deleteDoc(ref);
+    }
+    toast('تم'); await load();
+  } catch(e){ fail(e); }
+}
+$('list').addEventListener('click', e => { const b = e.target.closest('button[data-a]'); if (b) act(b.parentElement.dataset.id, b.dataset.a); });
+['q','flt'].forEach(i => $(i).addEventListener('input', render));
+$('refresh').onclick = load;
+
+/* ----- إضافة مشترك ----- */
+function genCode(){
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r=new Uint32Array(20); crypto.getRandomValues(r);
+  const c=[...r].map(n=>A[n%A.length]).join('');
+  return 'DL-'+[0,5,10,15].map(i=>c.slice(i,i+5)).join('-');
+}
+// يقبل JSON أو كود firebaseConfig كما يظهر في Firebase
+function parseCfg(t){
+  const k=t.indexOf('apiKey');
+  if (k<0) throw new Error('الصق إعدادات Firebase كاملة (يجب أن تحتوي apiKey)');
+  const a=t.lastIndexOf('{',k), b=t.indexOf('}',k);
+  if (a<0||b<0) throw new Error('الصق إعدادات Firebase كاملة');
+  let s=t.slice(a,b+1).replace(/(^|\s)\/\/.*$/gm,'$1').replace(/([{,]\s*)([A-Za-z_]\w*)\s*:/g,'$1"$2":').replace(/,\s*}/g,'}');
+  const o=JSON.parse(s);
+  if (!o.apiKey||!o.projectId||!o.appId) throw new Error('الإعدادات ناقصة (apiKey / projectId / appId)');
+  return o;
+}
+const typeChange = () => $('f-days-box').style.display = $('f-type').value==='trial' ? '' : 'none';
+$('f-type').onchange = typeChange;
+$('regen').onclick = () => $('f-code').value = genCode();
+$('add').onclick = () => { ['f-name','f-phone','f-notes','f-cfg'].forEach(i=>$(i).value=''); $('f-type').value='trial'; $('f-days').value=14; $('f-code').value=genCode(); $('fmsg').textContent=''; typeChange(); $('dlg').showModal(); };
+$('cancel').onclick = () => $('dlg').close();
+$('save').onclick = async () => {
+  const msg = $('fmsg'); msg.textContent='';
+  try {
+    const name = $('f-name').value.trim(); if (!name) throw new Error('اكتب اسم المعمل');
+    const cfg = parseCfg($('f-cfg').value);
+    const code = $('f-code').value;
+    const data = { active:true, name, phone:$('f-phone').value.trim(), notes:$('f-notes').value.trim(), cfgJson:JSON.stringify(cfg), createdAt:serverTimestamp() };
+    if ($('f-type').value==='trial') { data.trial=true; data.trialDays=Number($('f-days').value)||14; } else data.trial=false;
+    await setDoc(doc(db,'licenses',code), data);
+    $('dlg').close(); toast('تمت الإضافة. الكود: ' + code); await load();
+  } catch(e){ msg.textContent = e.code==='permission-denied' ? 'مرفوض: حدّث قواعد Firestore' : (e.message||e.code); }
+};
+
+/* ----- الدخول ----- */
+$('go').onclick = async () => {
+  $('lmsg').textContent='';
+  const g = JSON.parse(localStorage.getItem('adm_guard') || '{}'), left = Math.ceil(((g.until||0) - Date.now())/1000);
+  if (left > 0) { $('lmsg').textContent = 'تم تعليق الدخول مؤقتاً. حاول بعد ' + left + ' ثانية'; return; }
+  try { await signInWithEmailAndPassword(auth, $('em').value.trim(), $('pw').value); localStorage.removeItem('adm_guard'); }
+  catch(e){
+    g.n = (g.n||0) + 1; if (g.n >= 5) g.until = Date.now() + Math.min(900, 30 * Math.pow(2, g.n-5)) * 1000;
+    localStorage.setItem('adm_guard', JSON.stringify(g));
+    $('lmsg').textContent = 'البريد أو كلمة السر غير صحيحة';
+  }
+};
+$('pw').addEventListener('keydown', e => { if (e.key==='Enter') $('go').click(); });
+$('out').onclick = () => signOut(auth);
+/* خروج تلقائي بعد 15 دقيقة خمول */
+let idleT; const idle = () => { clearTimeout(idleT); idleT = setTimeout(() => { if (auth.currentUser) { signOut(auth); toast('تم تسجيل الخروج لعدم النشاط'); } }, 15*60*1000); };
+['click','keydown','touchstart','mousemove'].forEach(ev => addEventListener(ev, idle, {passive:true})); idle();
+
+/* ----- طلبات حذف الحسابات: إشعار فوري + موافقة/رفض ----- */
+let reqRows = [], reqInit = false, reqUnsub = null;
+function beep(){ try { const c = new (window.AudioContext||window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.connect(g); g.connect(c.destination); o.frequency.value = 880; g.gain.value = .2; o.start(); o.stop(c.currentTime + .6); } catch(e){} }
+function alertReq(id, d){
+  beep(); try { navigator.vibrate && navigator.vibrate([300,100,300]); } catch(e){}
+  const nm = d.labName || id; document.title = '(!) طلب حذف — ' + nm;
+  try { if (Notification.permission === 'granted') new Notification('طلب حذف حساب', { body: nm + ' — ' + (d.email||'') }); } catch(e){}
+}
+function renderReqs(){
+  $('reqs').innerHTML = reqRows.length ? '<div class="req"><h2>🔔 طلبات حذف حسابات بانتظار موافقتك (' + reqRows.length + ')</h2>' + reqRows.map(d => `
+    <div style="padding:8px 0;border-top:1px solid #fed7aa" data-id="${esc(d.id)}">
+      <div class="nm">${esc(d.labName || 'بدون اسم')}</div>
+      <div class="meta">البريد: <b dir="ltr">${esc(d.email||'')}</b> · الطلب: <b>${fmt(d.requestedAt)}</b> · نسخة الهاتف: <b>${d.backupAt ? 'تم' : '—'}</b></div>
+      <div class="meta code">${esc(d.id)}</div>
+      <div class="acts"><button class="btn pri" data-r="approved">موافقة</button><button class="btn dng" data-r="rejected">رفض</button></div>
+    </div>`).join('') + '</div>' : '';
+  if (!reqRows.length) document.title = 'إدارة المشتركين';
+}
+function startReqs(){
+  if (reqUnsub) return;
+  reqUnsub = onSnapshot(collection(db,'deletion_requests'), snap => {
+    snap.docChanges().forEach(c => { const d = c.doc.data(); if (reqInit && c.type !== 'removed' && d.status === 'pending') alertReq(c.doc.id, d); });
+    reqInit = true;
+    reqRows = snap.docs.map(x => Object.assign({id:x.id}, x.data())).filter(d => d.status === 'pending');
+    renderReqs();
+  }, fail);
+}
+$('reqs').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-r]'); if (!b) return;
+  const id = b.closest('[data-id]').dataset.id, d = reqRows.find(x => x.id === id), ok = b.dataset.r === 'approved';
+  if (!confirm((ok ? 'الموافقة على حذف حساب «' : 'رفض طلب حذف «') + ((d && d.labName) || id) + '»؟' + (ok ? '\nتأكد بالاتصال بالعميل أنه صاحب الطلب. سيُسمح له بالحذف النهائي لمدة 48 ساعة.' : ''))) return;
+  try { await updateDoc(doc(db,'deletion_requests',id), ok ? {status:'approved', approvedAt:serverTimestamp()} : {status:'rejected', decidedAt:serverTimestamp()}); toast(ok ? 'تمت الموافقة' : 'تم الرفض'); }
+  catch(err){ fail(err); }
+});
+if ('Notification' in window && Notification.permission === 'default') { $('notif').hidden = false; $('notif').onclick = () => Notification.requestPermission().then(() => $('notif').hidden = true); }
+onAuthStateChanged(auth, u => {
+  if (u && String(u.email||'').toLowerCase() !== OWNER) { signOut(auth); $('lmsg').textContent='هذا الحساب غير مصرّح له'; return; }
+  $('login').hidden = !!u; $('app').hidden = !u;
+  if (u) { $('who').textContent = u.email; load(); startReqs(); } else if (reqUnsub) { reqUnsub(); reqUnsub = null; reqInit = false; reqRows = []; renderReqs(); }
+});
+</script>
+</body>
+</html>
