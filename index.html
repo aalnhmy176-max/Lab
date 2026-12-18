@@ -8377,14 +8377,14 @@ function dsgReset(){ delete appData.settings.dsg; saveData(); closeDsg(); render
     startPage();
 
     function placeTable(u){
-      const proto = u.cloneNode(true), ptb = proto.querySelector('table');
+      const proto = u.cloneNode(true), ptb = proto.tagName === 'TABLE' ? proto : proto.querySelector('table');   // الجدول قد يكون هو العنصر نفسه (اليومية العامة)
       // الذيل (tfoot) وصف الإجماليات (.cz-trow) يوضعان في آخر قطعة فقط
       const tails = Array.from(ptb.children).filter(el => el.tagName === 'TFOOT' || el.classList.contains('cz-trow'));
       tails.forEach(t => t.remove());
       const rows = Array.from(ptb.tBodies).flatMap(b => Array.from(b.rows));
       Array.from(ptb.tBodies).forEach((b, i) => { if(i) b.remove(); else b.innerHTML = ''; });
       if(!ptb.tBodies.length) ptb.appendChild(document.createElement('tbody'));
-      const mk = () => { const ch = proto.cloneNode(true); cur.z.appendChild(ch); const t = ch.querySelector('table'); return {ch, t, tb: t.tBodies[0]}; };
+      const mk = () => { const ch = proto.cloneNode(true); cur.z.appendChild(ch); const t = ch.tagName === 'TABLE' ? ch : ch.querySelector('table'); return {ch, t, tb: t.tBodies[0]}; };
       let k = mk();
       const next = () => { startPage(); k = mk(); };
 
@@ -8416,7 +8416,7 @@ function dsgReset(){ delete appData.settings.dsg; saveData(); closeDsg(); render
     }
 
     units.forEach(u => {
-      if(u.querySelector('table')) return placeTable(u);
+      if(u.tagName === 'TABLE' || u.querySelector('table')) return placeTable(u);
       cur.z.appendChild(u);
       if(!fits() && cur.z.children.length > 1){ u.remove(); startPage(); cur.z.appendChild(u); }
     });
