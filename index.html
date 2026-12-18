@@ -544,6 +544,57 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     .ph-x{--ph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z' fill='%23000'/%3E%3C/svg%3E")}
     .ph-bold.ph-x{--ph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M205.66,194.34a8,8,0,0,1-11.32,11.32L128,139.31,61.66,205.66a8,8,0,0,1-11.32-11.32L116.69,128,50.34,61.66A8,8,0,0,1,61.66,50.34L128,116.69l66.34-66.35a8,8,0,0,1,11.32,11.32L139.31,128Z' fill='%23000' stroke='%23000' stroke-width='8' stroke-linejoin='round'/%3E%3C/svg%3E")}
     .ph-fill.ph-x{--ph:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cpath d='M208,32H48A16,16,0,0,0,32,48V208a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V48A16,16,0,0,0,208,32ZM181.66,170.34a8,8,0,0,1-11.32,11.32L128,139.31,85.66,181.66a8,8,0,0,1-11.32-11.32L116.69,128,74.34,85.66A8,8,0,0,1,85.66,74.34L128,116.69l42.34-42.35a8,8,0,0,1,11.32,11.32L139.31,128Z' fill='%23000'/%3E%3C/svg%3E")}
+
+/* ===== شاشة الإعدادات (بنمط إعدادات التطبيقات) ===== */
+.st-hidden{display:none !important}
+.st-sheet{width:100%;max-width:28rem;height:min(88vh,680px);height:min(88dvh,680px);margin:auto;background:#fff;border-radius:1.5rem;box-shadow:0 25px 50px -12px rgba(15,23,42,.35);display:flex;flex-direction:column;overflow:hidden}
+.st-sheet.is-home{background:#f1f5f9}
+.st-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 14px 12px;flex-shrink:0;background:#fff;border-bottom:1px solid #e2e8f0}
+.st-title{flex:1;text-align:center;font-weight:800;font-size:15px;color:#1e293b;margin:0}
+.st-hbtn{width:34px;height:34px;border-radius:12px;background:#f1f5f9;color:#64748b;display:flex;align-items:center;justify-content:center;flex-shrink:0;border:0}
+.st-hbtn:active{transform:scale(.93)}
+.st-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 16px 18px}
+.st-sheet.is-home .st-body{background:#f1f5f9}
+.st-foot-bar{flex-shrink:0;padding:12px 16px;border-top:1px solid #e2e8f0;background:#fff}
+.st-glabel{font-size:11px;font-weight:800;color:#64748b;margin:16px 6px 6px}
+.st-home>.st-glabel:first-of-type{margin-top:14px}
+.st-group{background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden}
+.st-row{width:100%;display:flex;align-items:center;gap:12px;padding:11px 14px;background:#fff;border:0;text-align:right;cursor:pointer;transition:background .15s}
+.st-row+.st-row{border-top:1px solid #f1f5f9}
+.st-row:active{background:#f1f5f9}
+.st-ic{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+.st-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.st-t{font-size:13px;font-weight:800;color:#1e293b}
+.st-s{font-size:11px;color:#64748b;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-chev{width:8px;height:8px;border-left:2px solid #94a3b8;border-bottom:2px solid #94a3b8;transform:rotate(45deg);flex-shrink:0;margin-inline-start:4px}
+.st-chev-back{transform:rotate(-135deg);border-color:#475569}
+.st-c-teal{background:#ccfbf1;color:#0f766e}.st-c-indigo{background:#e0e7ff;color:#4338ca}.st-c-amber{background:#fef3c7;color:#b45309}
+.st-c-rose{background:#ffe4e6;color:#be123c}.st-c-slate{background:#e2e8f0;color:#334155}.st-c-emerald{background:#d1fae5;color:#047857}
+.st-c-sky{background:#e0f2fe;color:#0369a1}.st-c-violet{background:#ede9fe;color:#6d28d9}.st-c-red{background:#fee2e2;color:#b91c1c}
+.st-profile{width:100%;display:flex;align-items:center;gap:12px;padding:14px;background:#fff;border:1px solid #e2e8f0;border-radius:16px;text-align:right;cursor:pointer}
+.st-profile:active{background:#f8fafc}
+.st-plogo{width:52px;height:52px;border-radius:14px;background:#f1f5f9;border:1px solid #e2e8f0;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#94a3b8;font-size:26px;flex-shrink:0}
+.st-plogo img{width:100%;height:100%;object-fit:contain;padding:2px}
+.st-pname{font-size:15px;font-weight:800;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-foot{text-align:center;font-size:11px;color:#94a3b8;font-weight:700;margin:18px 0 4px}
+.st-about-hero{text-align:center;padding:10px 0 4px}
+.st-about-logo{width:64px;height:64px;border-radius:18px;background:#ccfbf1;color:#0f766e;display:inline-flex;align-items:center;justify-content:center;font-size:34px}
+.st-about-name{font-size:14px;font-weight:800;color:#1e293b;margin-top:10px}
+.st-about-ver{display:inline-block;margin-top:6px;padding:3px 12px;border-radius:999px;background:#ede9fe;color:#6d28d9;font-size:12px;font-weight:800}
+.st-kv{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;font-size:12px;color:#475569}
+.st-kv+.st-kv{border-top:1px solid #f1f5f9}
+.st-kv b{color:#1e293b;font-weight:800}
+.st-note{font-size:12px;font-weight:700;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;line-height:1.7}
+.st-note-ok{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+.st-note-warn{background:#fffbeb;border-color:#fde68a;color:#b45309}
+.st-btn{width:100%;padding:11px;border-radius:12px;font-size:13px;font-weight:800;border:1px solid transparent;cursor:pointer}
+.st-btn:active{transform:scale(.97)}.st-btn:disabled{opacity:.55}
+.st-btn-primary{background:#0f766e;color:#fff}
+.st-btn-soft{background:#ecfdf5;color:#047857;border-color:#a7f3d0}
+.st-btn-danger{background:#fff1f2;color:#be123c;border-color:#fecdd3}
+.st-danger-box{background:#fff1f2;border:1px solid #fecdd3;border-radius:14px;padding:12px 14px}
+.st-danger-t{font-size:13px;font-weight:800;color:#be123c;display:flex;align-items:center;gap:6px}
+.st-danger-box p{font-size:12px;color:#9f1239;line-height:1.8;margin:6px 0 0}
   </style>
   <style id="ux-smooth-css">
   /* ===== تطوير السلاسة والتمرير (يحافظ على كل التصميم السابق) ===== */
@@ -2099,23 +2150,54 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     </div>
   </div>
 
-  <!-- 5. نافذة الإعدادات (مقسّمة إلى تبويبات: عام، التخصيص، الأمان، البيانات، متقدم) -->
+  <!-- 5. نافذة الإعدادات (بنمط إعدادات التطبيقات: قائمة رئيسية مجمّعة + صفحات فرعية بحجم موحّد) -->
   <div id="settings-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 hidden items-center justify-center p-4 overflow-y-auto">
-    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl my-auto max-h-[90vh] flex flex-col overflow-hidden">
-      <div class="flex items-center justify-between px-5 pt-5 pb-3 shrink-0">
-        <h3 class="font-bold text-base text-slate-800 flex items-center gap-2">
-          <i class="ph-fill ph-gear text-dental-600 text-xl"></i> الإعدادات
-        </h3>
-        <button onclick="closeModal('settings-modal')" class="p-1.5 rounded-xl bg-slate-100 text-slate-500">
-          <i class="ph-bold ph-x"></i>
-        </button>
+    <div id="st-sheet" class="st-sheet is-home">
+      <div class="st-head">
+        <button type="button" id="st-back" class="st-hbtn st-hidden" onclick="settingsTab('home')" aria-label="رجوع"><span class="st-chev st-chev-back"></span></button>
+        <h3 id="st-title" class="st-title">الإعدادات</h3>
+        <button type="button" onclick="closeModal('settings-modal')" class="st-hbtn" aria-label="إغلاق"><i class="ph-bold ph-x"></i></button>
       </div>
-      <div id="settings-tabs" class="px-4 pb-3 flex gap-1.5 overflow-x-auto shrink-0 border-b border-slate-100"><button type="button" data-stab="general" onclick="settingsTab('general')" class="stab-btn shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition active:scale-95"><i class="ph-bold ph-gear"></i> عام</button><button type="button" data-stab="custom" onclick="settingsTab('custom')" class="stab-btn shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition active:scale-95"><i class="ph-bold ph-sliders-horizontal"></i> التخصيص</button><button type="button" data-stab="security" onclick="settingsTab('security')" class="stab-btn shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition active:scale-95"><i class="ph-bold ph-lock-key"></i> الأمان</button><button type="button" data-stab="data" onclick="settingsTab('data')" class="stab-btn shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition active:scale-95"><i class="ph-bold ph-export"></i> البيانات</button><button type="button" data-stab="adv" onclick="settingsTab('adv')" class="stab-btn shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1 transition active:scale-95"><i class="ph-bold ph-wrench"></i> متقدم</button></div>
 
-      <div class="flex-1 overflow-y-auto px-5 py-4">
+      <div id="st-body" class="st-body">
 
-        <!-- عام -->
-        <div id="stab-general" data-spanel="general" class="space-y-3">
+        <!-- الرئيسية -->
+        <div data-spanel="home" class="st-home">
+          <button type="button" class="st-profile" onclick="settingsTab('general')">
+            <span id="st-home-logo" class="st-plogo"><i class="ph-fill ph-image"></i></span>
+            <span class="st-tx"><span id="st-home-name" class="st-pname">المعمل</span><span id="st-home-sub" class="st-s">بيانات المعمل والشعار</span></span>
+            <span class="st-chev"></span>
+          </button>
+
+          <div class="st-glabel">عام</div>
+          <div class="st-group">
+            <button type="button" class="st-row" onclick="settingsTab('general')"><span class="st-ic st-c-teal"><i class="ph-fill ph-house"></i></span><span class="st-tx"><span class="st-t">بيانات المعمل</span><span class="st-s">الاسم، العملة، العنوان، الهواتف والشعار</span></span><span class="st-chev"></span></button>
+            <button type="button" class="st-row" onclick="closeModal('settings-modal'); openCustomizer();"><span class="st-ic st-c-indigo"><i class="ph-fill ph-sliders-horizontal"></i></span><span class="st-tx"><span class="st-t">المظهر والتخصيص</span><span class="st-s">الألوان، التبويبات، التصنيفات، الطباعة وكشوف الحساب</span></span><span class="st-chev"></span></button>
+            <button type="button" class="st-row" onclick="closeModal('settings-modal'); openMsgTemplateModal();"><span class="st-ic st-c-amber"><i class="ph-fill ph-chat-teardrop-text"></i></span><span class="st-tx"><span class="st-t">قوالب الرسائل</span><span class="st-s">رسائل الحالات والسندات والموردين والعمال</span></span><span class="st-chev"></span></button>
+          </div>
+
+          <div class="st-glabel">الأمان والخصوصية</div>
+          <div class="st-group">
+            <button type="button" class="st-row" onclick="settingsTab('security')"><span class="st-ic st-c-rose"><i class="ph-fill ph-lock-key"></i></span><span class="st-tx"><span class="st-t">قفل التطبيق والبصمة</span><span class="st-s" id="st-sub-security">رمز PIN والفتح ببصمة الهاتف</span></span><span class="st-chev"></span></button>
+            <button type="button" class="st-row" onclick="settingsTab('closure')"><span class="st-ic st-c-slate"><i class="ph-fill ph-lock-simple"></i></span><span class="st-tx"><span class="st-t">إقفال الفترة وسجل التدقيق</span><span class="st-s" id="st-sub-closure">منع التعديل على الفترات المحاسبية المقفلة</span></span><span class="st-chev"></span></button>
+          </div>
+
+          <div class="st-glabel">البيانات والنسخ الاحتياطي</div>
+          <div class="st-group">
+            <button type="button" class="st-row" onclick="settingsTab('data')"><span class="st-ic st-c-emerald"><i class="ph-fill ph-export"></i></span><span class="st-tx"><span class="st-t">النسخ والتصدير والاستيراد</span><span class="st-s">تصدير واستيراد البيانات، فحص السلامة والمساحة</span></span><span class="st-chev"></span></button>
+            <button type="button" class="st-row" onclick="settingsTab('cloud')"><span class="st-ic st-c-sky"><i class="ph-fill ph-cloud-arrow-up"></i></span><span class="st-tx"><span class="st-t">Google Drive والمزامنة</span><span class="st-s">نسخ احتياطي تلقائي ومزامنة فورية</span></span><span class="st-chev"></span></button>
+          </div>
+
+          <div class="st-glabel">النظام</div>
+          <div class="st-group">
+            <button type="button" class="st-row" onclick="settingsTab('about')"><span class="st-ic st-c-violet"><i class="ph-fill ph-shield-check"></i></span><span class="st-tx"><span class="st-t">حول النظام</span><span class="st-s" id="st-sub-about">الإصدار الحالي والتحقق من التحديثات</span></span><span class="st-chev"></span></button>
+            <button type="button" class="st-row" onclick="settingsTab('danger')"><span class="st-ic st-c-red"><i class="ph-fill ph-warning"></i></span><span class="st-tx"><span class="st-t">منطقة الخطر</span><span class="st-s">مسح البيانات والبدء من الصفر</span></span><span class="st-chev"></span></button>
+          </div>
+          <div id="st-home-ver" class="st-foot"></div>
+        </div>
+
+        <!-- بيانات المعمل -->
+        <div id="stab-general" data-spanel="general" class="hidden space-y-3">
           <!-- بيانات المعمل وشعار المعمل -->
       <div class="space-y-2.5">
         <div>
@@ -2156,21 +2238,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       
         </div>
 
-        <!-- التخصيص -->
-        <div id="stab-custom" data-spanel="custom" class="hidden space-y-3">
-          <button type="button" onclick="closeModal('settings-modal'); openCustomizer();" class="w-full text-right bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-2xl p-3.5 flex items-center gap-3 active:scale-[.98] transition">
-          <span class="w-10 h-10 rounded-xl bg-white border border-teal-200 flex items-center justify-center shrink-0"><i class="ph-fill ph-sliders-horizontal text-xl text-teal-700"></i></span>
-          <span class="flex-1 min-w-0"><span class="block text-xs font-extrabold text-slate-800">لوحة التخصيص الشاملة</span><span class="block text-[11px] text-slate-500 leading-relaxed mt-0.5">المظهر والألوان، التبويبات، التصنيفات، الطباعة وكشوف الحساب...</span></span>
-          <i class="ph-bold ph-caret-left text-slate-400"></i>
-        </button>
-          <button type="button" onclick="closeModal('settings-modal'); openMsgTemplateModal();" class="w-full text-right bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-2xl p-3.5 flex items-center gap-3 active:scale-[.98] transition">
-          <span class="w-10 h-10 rounded-xl bg-white border border-amber-200 flex items-center justify-center shrink-0"><i class="ph-fill ph-chat-teardrop-text text-xl text-amber-700"></i></span>
-          <span class="flex-1 min-w-0"><span class="block text-xs font-extrabold text-slate-800">قوالب الرسائل</span><span class="block text-[11px] text-slate-500 leading-relaxed mt-0.5">تخصيص رسائل الحالات والسندات والموردين والعمال</span></span>
-          <i class="ph-bold ph-caret-left text-slate-400"></i>
-        </button>
-        </div>
-
-        <!-- الأمان -->
+        <!-- القفل والبصمة -->
         <div id="stab-security" data-spanel="security" class="hidden space-y-2.5">
           <div class="flex items-center justify-between">
           <div>
@@ -2203,7 +2271,10 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           <p class="text-[10px] text-slate-400 leading-relaxed">تعمل مع قفل PIN: يبقى الرمز بديلاً دائماً. تُسجَّل على هذا الجهاز فقط ولا تُصدَّر ضمن النسخ الاحتياطية.</p>
         </div>
 
-        <!-- إقفال الفترة المحاسبية وسجل التدقيق -->
+        </div>
+
+        <!-- إقفال الفترة وسجل التدقيق -->
+        <div id="stab-closure" data-spanel="closure" class="hidden space-y-2.5"><!-- إقفال الفترة المحاسبية وسجل التدقيق -->
         <div id="closure-settings" class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
           <div>
             <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><i class="ph-fill ph-lock-key text-dental-600"></i> إقفال الفترة المحاسبية</h4>
@@ -2221,7 +2292,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         
         </div>
 
-        <!-- البيانات -->
+        <!-- النسخ والتصدير -->
         <div id="stab-data" data-spanel="data" class="hidden space-y-2.5">
           <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><i class="ph-fill ph-export text-emerald-600"></i> الحفظ والتصدير إلى الهاتف</h4>
           <p class="text-[11px] text-slate-500">تُحفظ البيانات والإعدادات داخل التطبيق فوراً مع كل تغيير، ويُصدَّر ملف إلى هاتفك عند الخروج. </p>
@@ -2258,8 +2329,8 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         
         </div>
 
-        <!-- متقدم -->
-        <div id="stab-adv" data-spanel="adv" class="hidden space-y-3">
+        <!-- Drive والمزامنة -->
+        <div id="stab-cloud" data-spanel="cloud" class="hidden space-y-3">
           <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 space-y-2">
           <div class="text-xs font-extrabold text-emerald-800 flex items-center gap-1.5"><i class="ph-fill ph-cloud-arrow-up"></i> نسخ احتياطي تلقائي إلى Google Drive</div>
           <input id="cl-url" type="url" placeholder="رابط Apps Script (يبدأ بـ https://script.google.com)" class="w-full bg-white border border-emerald-200 rounded-xl px-3 py-2 text-[11px] font-mono text-left" dir="ltr" />
@@ -2272,7 +2343,8 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
           <div id="cl-status" class="text-[11px] font-bold text-slate-600"></div>
         </div>
 
-        <div id="sync-box" class="hidden bg-sky-50 border border-sky-200 rounded-2xl p-3 space-y-2">
+        
+          <div id="sync-box" class="hidden bg-sky-50 border border-sky-200 rounded-2xl p-3 space-y-2">
           <div class="text-xs font-extrabold text-sky-800 flex items-center gap-1.5"><i class="ph-fill ph-cloud-check"></i> المزامنة الفورية مع المراجع</div>
           <div id="sync-account" class="text-[11px] text-slate-600 font-bold" dir="ltr" style="text-align:right"></div>
           <div id="sync-status" class="text-[11px] font-bold text-slate-600">جارٍ الاتصال...</div>
@@ -2287,16 +2359,39 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         </div>
 
         
-          <div class="pt-3 border-t border-slate-100">
-            <div class="text-[11px] font-bold text-rose-700 mb-1.5 flex items-center gap-1"><i class="ph-fill ph-warning"></i> منطقة الخطر</div>
-            <button onclick="confirmResetAllData()" class="w-full text-rose-600 bg-rose-50 font-bold py-2 rounded-xl text-xs mt-1">
-          مسح البيانات والبدء من الصفر
-        </button>
+          
+        </div>
+
+        <!-- حول النظام -->
+        <div id="stab-about" data-spanel="about" class="hidden space-y-3">
+          <div class="st-about-hero">
+            <span class="st-about-logo"><i class="ph-fill ph-tooth"></i></span>
+            <div class="st-about-name">نظام محاسبة معمل تركيبات الأسنان</div>
+            <div class="st-about-ver">الإصدار <span id="about-version">--</span></div>
           </div>
+          <div class="st-group">
+            <div class="st-kv"><span>الإصدار الحالي</span><b id="about-version-2" dir="ltr">--</b></div>
+            <div class="st-kv"><span>رقم البناء</span><b id="about-cache" dir="ltr">--</b></div>
+            <div class="st-kv"><span>العمل دون اتصال</span><b id="about-sw">--</b></div>
+            <div class="st-kv"><span>حالة الاتصال</span><b id="about-net">--</b></div>
+            <div class="st-kv"><span>نمط تخزين البيانات</span><b id="about-store">--</b></div>
+          </div>
+          <div id="about-update-status" class="st-note">اضغط «التحقق من التحديث» لمعرفة إن كان هناك إصدار أحدث.</div>
+          <button type="button" id="about-check-btn" onclick="aboutCheckUpdate()" class="st-btn st-btn-primary">التحقق من التحديث</button>
+          <button type="button" id="about-reload-btn" onclick="location.reload()" class="st-btn st-btn-soft st-hidden">إعادة تحميل التطبيق لتطبيق الإصدار الجديد</button>
+        </div>
+
+        <!-- منطقة الخطر -->
+        <div id="stab-danger" data-spanel="danger" class="hidden space-y-3">
+          <div class="st-danger-box">
+            <div class="st-danger-t"><i class="ph-fill ph-warning"></i> منطقة الخطر</div>
+            <p>سيتم حذف كل الحالات والحسابات والإعدادات من هذا الجهاز نهائياً. صدّر نسخة احتياطية قبل المتابعة.</p>
+          </div>
+          <button type="button" onclick="confirmResetAllData()" class="st-btn st-btn-danger">مسح البيانات والبدء من الصفر</button>
         </div>
       </div>
 
-      <div id="settings-save-bar" class="shrink-0 px-5 py-3 border-t border-slate-100 bg-white">
+      <div id="settings-save-bar" class="st-foot-bar">
         <button onclick="saveSettings()" class="w-full bg-dental-600 text-white font-bold py-2.5 rounded-xl text-sm active:scale-95">
           حفظ الإعدادات
         </button>
@@ -6770,22 +6865,99 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       updateSettingsLogoPreview();
       refreshExportStatus();
       try { labStorageRender(); } catch (e) {}
-      settingsTab('general');
+      settingsRefreshHome();
+      settingsTab('home');
       openModal('settings-modal');
+      settingsLoadVersion();
     }
 
-    // تبديل تبويبات الإعدادات
+    // عناوين صفحات الإعدادات + الصفحات التي تحتاج زر «حفظ الإعدادات»
+    const ST_TITLES = { home: 'الإعدادات', general: 'بيانات المعمل', security: 'قفل التطبيق والبصمة', closure: 'إقفال الفترة وسجل التدقيق', data: 'النسخ والتصدير', cloud: 'Google Drive والمزامنة', about: 'حول النظام', danger: 'منطقة الخطر' };
+    const ST_SAVE_PAGES = ['general', 'security'];
+
+    // التنقل بين الصفحة الرئيسية للإعدادات والصفحات الفرعية
     function settingsTab(name) {
+      if (!ST_TITLES[name]) name = 'home';
       document.querySelectorAll('#settings-modal [data-spanel]').forEach(p => p.classList.toggle('hidden', p.dataset.spanel !== name));
-      document.querySelectorAll('#settings-tabs .stab-btn').forEach(b => {
-        const on = b.dataset.stab === name;
-        b.classList.toggle('bg-dental-600', on); b.classList.toggle('text-white', on);
-        b.classList.toggle('bg-slate-100', !on); b.classList.toggle('text-slate-600', !on);
-        if (on) { try { b.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (_) {} }
-      });
+      const sheet = document.getElementById('st-sheet'); if (sheet) sheet.classList.toggle('is-home', name === 'home');
+      const t = document.getElementById('st-title'); if (t) t.textContent = ST_TITLES[name];
+      const back = document.getElementById('st-back'); if (back) back.classList.toggle('st-hidden', name === 'home');
       const bar = document.getElementById('settings-save-bar');
-      if (bar) bar.classList.toggle('hidden', name === 'custom' || name === 'data' || name === 'adv');
-      const sc = document.querySelector('#settings-modal .overflow-y-auto.flex-1'); if (sc) sc.scrollTop = 0;
+      if (bar) bar.classList.toggle('st-hidden', ST_SAVE_PAGES.indexOf(name) < 0);
+      const sc = document.getElementById('st-body'); if (sc) sc.scrollTop = 0;
+      if (name === 'home') settingsRefreshHome();
+      if (name === 'about') settingsLoadVersion();
+    }
+
+    // تحديث بطاقة المعمل وملخصات الصفوف في القائمة الرئيسية
+    function settingsRefreshHome() {
+      const g = id => document.getElementById(id);
+      const s = (appData && appData.settings) || {};
+      if (g('st-home-name')) g('st-home-name').textContent = s.labName || 'المعمل';
+      if (g('st-home-sub')) g('st-home-sub').textContent = [s.phones, s.address].filter(Boolean).join(' • ') || 'بيانات المعمل والشعار';
+      const lg = g('st-home-logo');
+      if (lg) {
+        if (s.logoDataUrl && /^data:image\//.test(s.logoDataUrl)) { lg.innerHTML = ''; const im = document.createElement('img'); im.src = s.logoDataUrl; im.alt = ''; lg.appendChild(im); }
+        else lg.innerHTML = '<i class="ph-fill ph-image"></i>';
+      }
+      if (g('st-sub-security')) g('st-sub-security').textContent = (s.pinEnabled ? 'القفل مفعّل' : 'القفل غير مفعّل') + ' • رمز PIN والبصمة';
+      if (g('st-sub-closure')) g('st-sub-closure').textContent = s.closedThrough ? ('مقفلة حتى ' + s.closedThrough) : 'لا توجد فترة مقفلة';
+    }
+
+    // ===== معلومات الإصدار (من التخزين المؤقت للـ Service Worker = الإصدار المثبّت فعلياً) =====
+    // رقم الإصدار المقروء للمستخدم: عدّله يدوياً عند كل إصدار تريد إظهاره. رقم البناء يُولَّد تلقائياً من build.mjs.
+    const APP_VERSION = '47';
+    async function settingsLoadVersion() {
+      const g = id => document.getElementById(id);
+      let build = '', swState = 'غير مدعوم';
+      try {
+        if ('caches' in window) {
+          const k = (await caches.keys()).find(x => /^lab-pwa-/.test(x));
+          if (k) build = k.replace(/^lab-pwa-/, '');
+        }
+      } catch (e) {}
+      try {
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.getRegistration();
+          swState = reg && reg.active ? 'مفعّل' : (reg ? 'قيد التثبيت' : 'غير مفعّل');
+        }
+      } catch (e) {}
+      const mode = (window.LabStore && window.LabStore.mode === 'idb') ? 'IndexedDB (سعة كبيرة)' : 'التخزين المحلي';
+      const set = (id, v) => { const el = g(id); if (el) el.textContent = v; };
+      set('about-version', APP_VERSION); set('about-version-2', 'v' + APP_VERSION); set('about-cache', build || '—');
+      set('about-sw', swState); set('about-net', navigator.onLine ? 'متصل بالإنترنت' : 'غير متصل');
+      set('about-store', mode);
+      set('st-sub-about', 'الإصدار ' + APP_VERSION + (build ? ' • بناء ' + build : ''));
+      set('st-home-ver', 'نظام المعمل • الإصدار ' + APP_VERSION);
+    }
+
+    async function aboutCheckUpdate() {
+      const g = id => document.getElementById(id);
+      const st = g('about-update-status'), btn = g('about-check-btn'), rl = g('about-reload-btn');
+      const say = (m, cls) => { if (st) { st.textContent = m; st.className = 'st-note' + (cls ? ' ' + cls : ''); } };
+      if (!navigator.onLine) { say('لا يوجد اتصال بالإنترنت. حاول مرة أخرى عند توفر الشبكة.', 'st-note-warn'); return; }
+      if (!('serviceWorker' in navigator)) { say('هذا المتصفح لا يدعم تحديث التطبيق تلقائياً.', 'st-note-warn'); return; }
+      if (btn) btn.disabled = true;
+      say('جارٍ التحقق من وجود تحديث...');
+      try {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (!reg) { say('خدمة التحديث غير مفعّلة على هذا الجهاز (افتح التطبيق من الرابط المثبّت).', 'st-note-warn'); return; }
+        const before = (g('about-cache') || {}).textContent;
+        await reg.update();
+        const w = reg.installing || reg.waiting;
+        if (!w) { say('أنت تستخدم أحدث إصدار ✓', 'st-note-ok'); return; }
+        say('تم العثور على إصدار جديد، جارٍ تنزيله...');
+        await new Promise(res => {
+          const done = () => { if (w.state === 'activated' || w.state === 'redundant') res(); };
+          w.addEventListener('statechange', done); done(); setTimeout(res, 20000);
+        });
+        await settingsLoadVersion();
+        const after = (g('about-cache') || {}).textContent;
+        say(after !== before ? ('تم تنزيل بناء جديد (' + after + '). أعد تحميل التطبيق لتطبيقه.') : 'تم تنزيل التحديث. أعد تحميل التطبيق لتطبيقه.', 'st-note-ok');
+        if (rl) rl.classList.remove('st-hidden');
+      } catch (e) {
+        say('تعذر التحقق من التحديث: ' + (e && e.message ? e.message : 'خطأ غير معروف'), 'st-note-warn');
+      } finally { if (btn) btn.disabled = false; }
     }
 
     function handleLogoUpload(event) {

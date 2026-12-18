@@ -1,5 +1,5 @@
 /* Service Worker - نظام المعمل. رقم VERSION يُولَّد تلقائياً من build.mjs (بصمة المحتوى)؛ لا تعدّله يدوياً. */
-const VERSION = 'lab-pwa-608c8871';
+const VERSION = 'lab-pwa-553af80b';
 // ملفات لا يعمل التطبيق بدونها: فشل تخزينها يُفشل التثبيت فيبقى الإصدار القديم يعمل
 const CORE_REQUIRED = ['./', './index.html', './tailwind.css', './security-guard.js'];
 // ملفات ثانوية (أيقونات وبيان التطبيق): غيابها لا يجب أن يُفشل التثبيت
