@@ -304,6 +304,53 @@ try:
     ev(g, """()=>{window.persistFinanceRecord=window.__op; window.saveData=window.__os; window.showToast=window.__ot;
         delete appData.settings.closedThrough; appData.settings.pinEnabled=false; appData.auditLog=[]; auditBaseline()}""")
 
+    # 12-د) الإصلاحات الأربعة: بوابة الإقفال، فشل الحارس بإغلاق، تعديل سجل مفقود، معرّفات فريدة
+    ev(g, """()=>{window.__p={save:0,toast:[]}; window.__os=window.saveData; window.__ot=window.showToast;
+        window.saveData=function(){window.__p.save++; return window.__os.apply(this,arguments)};
+        window.showToast=function(m){window.__p.toast.push(m); return window.__ot.apply(this,arguments)};
+        appData.settings.closedThrough='2026-12-31'; appData.settings.pinEnabled=true; appData.settings.pinCode='1234'; appData.auditLog=[]; auditBaseline()}""")
+    # 1) لا يمكن لسكربت خارجي تجاوز البوابة
+    ev(g, "()=>{window.__gateBypass=true}")
+    n = g.evaluate(FINX, {'amount': 7, 'date': '2026-12-05'})
+    pin = ev(g, "()=>!document.getElementById('auth-pin-modal').classList.contains('hidden')")
+    check('window.__gateBypass=true من الخارج لا يتجاوز الإقفال (مع PIN: يطلب الرمز ولا يحفظ)',
+          n == 0 and pin and ev(g, "()=>window.__p.save") == 0, [n, pin])
+    ev(g, "()=>{document.getElementById('auth-pin-modal').classList.add('hidden'); appData.settings.pinEnabled=false}")
+    n = g.evaluate(FINX, {'amount': 7, 'date': '2026-12-05'})
+    check('window.__gateBypass=true من الخارج لا يتجاوز الإقفال (بدون PIN: يُمنع)', n == 0 and ev(g, "()=>window.__p.save") == 0, n)
+    ev(g, "()=>{window.__gateBypass=false; delete appData.settings.closedThrough; window.__p.save=0; window.__p.toast=[]}")
+
+    # 2) حارس الرصيد يفشل بإغلاق
+    ev(g, "()=>{window.__ogv=window.getVaultStats; window.getVaultStats=function(){throw new Error('boom')}}")
+    n1 = g.evaluate(FINX, {'type': 'owner_withdraw', 'owner': 'transfer_to_main', 'amount': 1, 'date': '2026-12-20'})
+    n2 = g.evaluate(FINX, {'type': 'owner_deposit', 'owner': 'transfer_from_main', 'amount': 1, 'date': '2026-12-20'})
+    sp = ev(g, "()=>({s:window.__p.save,t:window.__p.toast})")
+    check('تعذّر حساب الرصيد: يُمنع السحب/التحويل ولا حفظ ولا حركة جديدة', n1 == 0 and n2 == 0 and sp['s'] == 0, sp)
+    check('تعذّر حساب الرصيد: تظهر رسالة خطأ لا رسالة نجاح', any('تعذّر التحقق من رصيد' in m for m in sp['t']) and not any(m.startswith('تم') for m in sp['t']), sp)
+    ev(g, "()=>{window.getVaultStats=window.__ogv; window.__p.save=0; window.__p.toast=[]}")
+
+    # 3) تعديل سجل غير موجود
+    before = ev(g, "()=>JSON.stringify(appData.transactions)")
+    n = g.evaluate(FINX, {'edit': 'tx_missing', 'amount': 9, 'date': '2026-12-20'})
+    sp = ev(g, "()=>({s:window.__p.save,t:window.__p.toast,same:JSON.stringify(appData.transactions)})")
+    check('تعديل سجل غير موجود: لا saveData ولا تغيير في البيانات', n == 0 and sp['s'] == 0 and sp['same'] == before, sp['s'])
+    check('تعديل سجل غير موجود: لا رسالة نجاح بل رسالة خطأ', not any('تم تعديل' in m for m in sp['t']) and any('تعذّر العثور' in m for m in sp['t']), sp['t'])
+    ev(g, "()=>{window.__p.save=0; window.__p.toast=[]}")
+
+    # 4) معرّفات فريدة عند حفظين في نفس الميلي ثانية
+    ev(g, """()=>{window.__od=Date.now; Date.now=()=>1800000000000; window.__ogr=crypto.getRandomValues.bind(crypto);
+        crypto.getRandomValues=(a)=>{a.fill(0); return a}; Math.random=()=>0.5}""")
+    g.evaluate(FINX, {'amount': 11, 'date': '2026-12-21'})
+    g.evaluate(FINX, {'amount': 12, 'date': '2026-12-21'})
+    ids = ev(g, "()=>appData.transactions.filter(t=>t.date==='2026-12-21').map(t=>t.id)")
+    check('حفظان في نفس الميلي ثانية: معرّفان مختلفان ويُحفظان معاً',
+          len(ids) == 2 and ids[0] != ids[1] and all(i.startswith('tx_') for i in ids), ids)
+    ev(g, "()=>{Date.now=window.__od; crypto.getRandomValues=window.__ogr}")
+    ids2 = ev(g, "()=>{const a=[];for(let i=0;i<500;i++)a.push(newTxId());return new Set(a).size}")
+    check('newTxId: 500 معرّفاً متتالياً كلها فريدة', ids2 == 500, ids2)
+    ev(g, """()=>{window.saveData=window.__os; window.showToast=window.__ot;
+        delete appData.settings.closedThrough; appData.settings.pinEnabled=false; appData.auditLog=[]; auditBaseline()}""")
+
     # 13) السجل يبقى بعد إعادة تحميل الصفحة
     ev(g, "()=>{appData.auditLog=[{id:'au_keep',at:new Date().toISOString(),by:'x',a:'تعديل',k:'حالة',d:{}}]; saveData(); if(typeof persistNow==='function') persistNow()}")
     g.wait_for_timeout(500); g.reload(); g.wait_for_timeout(2500)

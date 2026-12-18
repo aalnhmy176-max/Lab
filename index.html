@@ -3343,8 +3343,11 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     function isDateClosed(d) { const c = closedThrough(); return !!(c && d && String(d).slice(0, 10) <= c); }
 
     // يرجع true إذا كانت العملية مسموحة الآن. وإلا يطلب الصلاحية (PIN) ثم يعيد تنفيذ retry، أو يمنع إن لم يكن الرمز مفعّلاً
-    function closedGate(dates, label, retry) {
-      if (window.__gateBypass) return true;
+    // علم التجاوز خاص داخل الإغلاق (closure): لا يُقرأ ولا يُكتب من أي سكربت خارجي. window.__gateBypass لم يعد له أي أثر.
+    const closedGate = (() => {
+    let gateOpen = false;
+    return function closedGate(dates, label, retry) {
+      if (gateOpen) return true;
       if (!(dates || []).some(isDateClosed)) return true;
       if (!(appData.settings && appData.settings.pinEnabled)) {
         showToast('هذه الفترة مقفلة حتى ' + closedThrough() + '. فعّل رمز القفل من الإعدادات للتعديل بصلاحية', 'error');
@@ -3352,11 +3355,12 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       }
       // بعد إدخال الرمز نعيد تنفيذ العملية كاملة والعلم مرفوع، فتمر عبر كل الدوال المغلِّفة (التي قد تُسقط معاملات إضافية)
       requireAuth(label + ' (فترة مقفلة)', () => {
-        window.__gateBypass = true;
-        try { retry(); } finally { window.__gateBypass = false; }
+        gateOpen = true;
+        try { retry(); } finally { gateOpen = false; }
       });
       return false;
-    }
+    };
+    })();
 
     var auditSnap = null, auditRef = null;
     var AUDIT_MAX = 3000;
@@ -5313,7 +5317,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
         showToast('تم تعديل القيد المزدوج وترحيل الأرصدة');
       } else {
         appData.transactions.push({
-          id: 'tx_' + Date.now(),
+          id: newTxId(),
           type: 'double_entry',
           vault: 'all',
           debitAcc,
@@ -5406,7 +5410,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
     }
 
     // بوابة الإقفال: تسبق أي كتابة. عند الرفض لا يصل التنفيذ إلى persistFinanceRecord ولا إلى saveData (فلا سجل تدقيق).
-    // مع رمز القفل تُعاد العملية كاملة عبر handleSaveFinance والعلم __gateBypass مرفوع (انظر closedGate).
+    // مع رمز القفل تُعاد العملية كاملة عبر handleSaveFinance والعلم الخاص داخل closedGate مرفوع (انظر closedGate).
     function assertPeriodNotLocked(f, e) {
       const oldTx = f.editId ? appData.transactions.find(t => t.id === f.editId) : null;
       return closedGate([oldTx && oldTx.date, f.date], f.editId ? 'تعديل حركة مالية' : 'إضافة حركة مالية', () => handleSaveFinance(e));
@@ -5428,7 +5432,13 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       if (!from || !(f.amount > 0)) return true;
       let bal;
       try { bal = vaultBalanceExcluding(from, f.editId); }
-      catch (err) { console.error(err); return true; }   // سلوك موروث: فشل الحساب لا يمنع الحفظ (للمراجعة لاحقاً)
+      catch (err) {
+        // يفشل بإغلاق: تعذّر حساب الرصيد = لا حفظ
+        console.error(err);
+        e.preventDefault();
+        showToast('تعذّر التحقق من رصيد الصندوق، لم يتم الحفظ', 'error');
+        return false;
+      }
       if (f.amount > bal) {
         e.preventDefault();
         showToast('الرصيد غير كافٍ في ' + (from === 'main' ? 'الصندوق العام' : 'صندوق المالك') + ' (المتاح ' + formatMoney(bal) + ')', 'error');
@@ -5453,16 +5463,30 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       };
     }
 
+    // معرّف حركة فريد: tx_ + زمن + عدّاد + عشوائي، مع التحقق من عدم وجوده في الحركات الحالية
+    var __txSeq = 0;
+    function newTxId() {
+      for (;;) {
+        let rnd;
+        try { const a = new Uint32Array(1); crypto.getRandomValues(a); rnd = a[0].toString(36); }
+        catch (_) { rnd = Math.random().toString(36).slice(2, 8); }
+        __txSeq = (__txSeq + 1) % 1679616;
+        const id = 'tx_' + Date.now() + '_' + __txSeq.toString(36) + rnd;
+        if (!(appData.transactions || []).some(t => t.id === id)) return id;
+      }
+    }
+
     // الكتابة الوحيدة: تعديل سجل موجود أو إضافة سجل جديد ثم saveData()
     function persistFinanceRecord(fields, editId) {
       if (editId) {
         const idx = appData.transactions.findIndex(t => t.id === editId);
-        // سلوك موروث: إن لم يُعثر على السجل لا يتغير شيء لكن يُنفَّذ الحفظ ورسالة النجاح (للمراجعة لاحقاً)
-        if (idx !== -1) appData.transactions[idx] = { ...appData.transactions[idx], ...fields };
+        // السجل غير موجود: توقف فوراً، بلا saveData وبلا رسالة نجاح (يعيد null)
+        if (idx === -1) return null;
+        appData.transactions[idx] = { ...appData.transactions[idx], ...fields };
         saveData();
-        return { isEdit: true, record: idx !== -1 ? appData.transactions[idx] : null };
+        return { isEdit: true, record: appData.transactions[idx] };
       }
-      const record = { id: 'tx_' + Date.now(), ...fields };
+      const record = { id: newTxId(), ...fields };
       appData.transactions.push(record);
       saveData();
       return { isEdit: false, record };
@@ -5499,6 +5523,7 @@ mark.ss-hl{background:rgb(var(--d200)/.75);color:inherit;border-radius:.25rem;pa
       if (!assertPeriodNotLocked(f, e)) return;
       if (!assertVaultBalanceSufficient(f, e)) return;
       const saved = persistFinanceRecord(buildFinanceRecord(f), f.editId);
+      if (!saved) { showToast('تعذّر العثور على السجل المطلوب تعديله، لم يتم الحفظ', 'error'); return; }
       afterFinanceSaved(f, saved);
     }
 
